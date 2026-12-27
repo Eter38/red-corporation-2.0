@@ -1,21 +1,22 @@
- 
+
 /* =========================================================
-   RED CORPORATION 2.0 — NIGHT CITY DATABASE
-   Sistema principal: autenticação, banco de dados e módulos
+   RED CORPORATION 2.0
+   NIGHT CITY DATABASE — APP PRINCIPAL
 ========================================================= */
 
+"use strict";
+
 // =========================================================
-// 1. CONFIGURAÇÃO DO SUPABASE
+// 1. SUPABASE
 // =========================================================
 
 const SUPABASE_URL = "https://agzbemkwxlmznykjdnnz.supabase.co";
-
 const SUPABASE_ANON_KEY = "sb_publishable_sVvaNd2O0yP9wEjarjJXSA_eIMKutod";
 
 let supabaseClient = null;
 
 // =========================================================
-// 2. ESTADO DO SISTEMA
+// 2. ESTADO
 // =========================================================
 
 const state = {
@@ -38,11 +39,10 @@ const state = {
 const TYPES = {
   characters: {
     title: "Personagem",
-    plural: "Personagens",
     fields: [
       ["name", "Nome", "text", true],
       ["role", "Classe / Função", "text"],
-      ["level", "Nível / NEX", "text"],
+      ["level", "Nível", "text"],
       ["stats", "Atributos", "text"],
       ["description", "História / Descrição", "textarea"],
       ["notes", "Anotações", "textarea"]
@@ -51,7 +51,6 @@ const TYPES = {
 
   campaigns: {
     title: "Campanha",
-    plural: "Campanhas",
     fields: [
       ["name", "Nome da campanha", "text", true],
       ["system", "Sistema", "text"],
@@ -63,7 +62,6 @@ const TYPES = {
 
   library: {
     title: "Documento",
-    plural: "Biblioteca",
     fields: [
       ["name", "Título", "text", true],
       ["category", "Categoria", "text"],
@@ -74,9 +72,8 @@ const TYPES = {
 
   weapons: {
     title: "Item do arsenal",
-    plural: "Arsenal",
     fields: [
-      ["name", "Nome do item", "text", true],
+      ["name", "Nome", "text", true],
       ["category", "Categoria", "select", false, ["Arma de fogo", "Corpo a corpo", "Explosivo", "Equipamento"]],
       ["damage", "Dano", "text"],
       ["price", "Preço", "text"],
@@ -87,9 +84,8 @@ const TYPES = {
 
   cyberware: {
     title: "Implante",
-    plural: "Cyberware",
     fields: [
-      ["name", "Nome do implante", "text", true],
+      ["name", "Nome", "text", true],
       ["category", "Categoria", "select", false, ["Neural", "Óptico", "Esquelético", "Arma integrada", "Outro"]],
       ["humanity", "Custo de humanidade", "text"],
       ["price", "Preço", "text"],
@@ -100,9 +96,8 @@ const TYPES = {
 
   vehicles: {
     title: "Veículo",
-    plural: "Veículos",
     fields: [
-      ["name", "Nome do veículo", "text", true],
+      ["name", "Nome", "text", true],
       ["manufacturer", "Fabricante", "text"],
       ["type", "Tipo", "text"],
       ["speed", "Velocidade", "text"],
@@ -113,11 +108,10 @@ const TYPES = {
 };
 
 // =========================================================
-// 3. ELEMENTOS E FUNÇÕES AUXILIARES
+// 3. ATALHOS E UTILITÁRIOS
 // =========================================================
 
 const $ = selector => document.querySelector(selector);
-
 const $$ = selector => document.querySelectorAll(selector);
 
 function escapeHtml(value) {
@@ -130,10 +124,21 @@ function escapeHtml(value) {
   })[char]);
 }
 
+function generateId() {
+  return crypto.randomUUID();
+}
+
+function setAuthMessage(message) {
+  const element = $("#auth-message");
+  if (element) element.textContent = message;
+}
+
 function toast(message) {
   const element = $("#toast");
-
-  if (!element) return;
+  if (!element) {
+    alert(message);
+    return;
+  }
 
   element.textContent = message;
   element.classList.add("show");
@@ -145,115 +150,15 @@ function toast(message) {
   }, 3000);
 }
 
-function setAuthMessage(message) {
-  const element = $("#auth-message");
-
-  if (element) {
-    element.textContent = message;
-  }
-}
-
-function generateId() {
-  return crypto.randomUUID();
-}
-
-function formatDate(date) {
-  return new Date(date).toLocaleDateString("pt-BR");
-}
-
-// =========================================================
-// 4. AUTENTICAÇÃO
-// =========================================================
-
-function initializeSupabase() {
-  if (!window.supabase) {
-    throw new Error("Biblioteca do Supabase não foi carregada.");
-  }
-
-  supabaseClient = window.supabase.createClient(
-    SUPABASE_URL,
-    SUPABASE_ANON_KEY
-  );
-}
-
-function toggleAuthMode() {
-  state.authMode =
-    state.authMode === "login" ? "register" : "login";
-
+function setButtonLoading(loading) {
   const button = $("#auth-submit");
-  const toggle = $("#auth-toggle");
-  const password = $("#auth-password");
+  if (!button) return;
 
-  if (state.authMode === "register") {
-    button.textContent = "CRIAR CONTA";
-    toggle.textContent = "Já possui conta? Entrar";
-    password.autocomplete = "new-password";
+  button.disabled = loading;
 
-    setAuthMessage("Preencha os campos para criar sua conta.");
+  if (loading) {
+    button.textContent = "CONECTANDO...";
   } else {
-    button.textContent = "ENTRAR NO SISTEMA";
-    toggle.textContent = "Não tem conta? Criar cadastro";
-    password.autocomplete = "current-password";
-
-    setAuthMessage("Acesso protegido. Seus registros são privados.");
-  }
-}
-
-async function authSubmit(event) {
-  event.preventDefault();
-
-  if (!supabaseClient) {
-    setAuthMessage("Erro: Supabase não inicializado.");
-    return;
-  }
-
-  const email = $("#auth-email").value.trim();
-  const password = $("#auth-password").value;
-
-  const button = $("#auth-submit");
-
-  button.disabled = true;
-  button.textContent = "CONECTANDO...";
-
-  try {
-    let result;
-
-    if (state.authMode === "register") {
-      result = await supabaseClient.auth.signUp({
-        email,
-        password
-      });
-
-      if (result.error) throw result.error;
-
-      if (result.data.session) {
-        state.user = result.data.session.user;
-        await afterLogin();
-      } else {
-        setAuthMessage(
-          "Cadastro realizado! Verifique seu e-mail para confirmar a conta."
-        );
-      }
-
-    } else {
-      result = await supabaseClient.auth.signInWithPassword({
-        email,
-        password
-      });
-
-      if (result.error) throw result.error;
-
-      state.user = result.data.user;
-
-      await afterLogin();
-    }
-
-  } catch (error) {
-    console.error("Erro de autenticação:", error);
-    setAuthMessage(error.message || "Não foi possível autenticar.");
-  } finally {
-    button.disabled = false;
-
     button.textContent =
       state.authMode === "register"
         ? "CRIAR CONTA"
@@ -261,21 +166,194 @@ async function authSubmit(event) {
   }
 }
 
-async function logout() {
-  if (supabaseClient) {
-    const { error } = await supabaseClient.auth.signOut();
+// =========================================================
+// 4. INICIALIZAÇÃO DO SUPABASE
+// =========================================================
 
-    if (error) {
-      toast("Erro ao encerrar sessão.");
-      return;
+function initializeSupabase() {
+  if (!window.supabase) {
+    throw new Error(
+      "A biblioteca do Supabase não carregou. Verifique sua conexão."
+    );
+  }
+
+  supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY,
+    {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true
+      }
     }
+  );
+}
+
+// =========================================================
+// 5. LOGIN E CADASTRO
+// =========================================================
+
+function toggleAuthMode() {
+  state.authMode =
+    state.authMode === "login" ? "register" : "login";
+
+  const toggle = $("#auth-toggle");
+  const password = $("#auth-password");
+
+  if (state.authMode === "register") {
+    $("#auth-submit").textContent = "CRIAR CONTA";
+
+    if (toggle) {
+      toggle.textContent = "Já possui conta? Entrar";
+    }
+
+    if (password) {
+      password.autocomplete = "new-password";
+    }
+
+    setAuthMessage(
+      "Crie sua conta para acessar a RED CORPORATION."
+    );
+
+  } else {
+    $("#auth-submit").textContent = "ENTRAR NO SISTEMA";
+
+    if (toggle) {
+      toggle.textContent = "Não tem conta? Criar cadastro";
+    }
+
+    if (password) {
+      password.autocomplete = "current-password";
+    }
+
+    setAuthMessage(
+      "Entre com seu e-mail e sua senha."
+    );
+  }
+}
+
+async function authSubmit(event) {
+  event.preventDefault();
+
+  if (!supabaseClient) {
+    setAuthMessage("Erro: conexão com Supabase indisponível.");
+    return;
+  }
+
+  const email = $("#auth-email")?.value.trim();
+  const password = $("#auth-password")?.value;
+
+  if (!email || !password) {
+    setAuthMessage("Preencha o e-mail e a senha.");
+    return;
+  }
+
+  if (password.length < 6) {
+    setAuthMessage("A senha precisa ter pelo menos 6 caracteres.");
+    return;
+  }
+
+  setButtonLoading(true);
+  setAuthMessage("Verificando credenciais...");
+
+  try {
+    if (state.authMode === "register") {
+      const { data, error } = await supabaseClient.auth.signUp({
+        email: email,
+        password: password
+      });
+
+      if (error) throw error;
+
+      if (data.session && data.user) {
+        state.user = data.user;
+        await afterLogin();
+
+      } else {
+        setAuthMessage(
+          "Cadastro realizado! Verifique seu e-mail para confirmar a conta. Depois volte e entre."
+        );
+      }
+
+    } else {
+      const { data, error } =
+        await supabaseClient.auth.signInWithPassword({
+          email: email,
+          password: password
+        });
+
+      if (error) throw error;
+
+      if (!data.session || !data.user) {
+        throw new Error(
+          "O Supabase não retornou uma sessão. Verifique a confirmação do e-mail."
+        );
+      }
+
+      state.user = data.user;
+
+      await afterLogin();
+    }
+
+  } catch (error) {
+    console.error("Erro de autenticação:", error);
+
+    setAuthMessage(
+      traduzirErro(error.message)
+    );
+
+  } finally {
+    setButtonLoading(false);
+  }
+}
+
+function traduzirErro(message) {
+  const text = String(message || "");
+
+  if (text.includes("Invalid login credentials")) {
+    return "E-mail ou senha incorretos.";
+  }
+
+  if (text.includes("Email not confirmed")) {
+    return "Confirme seu e-mail antes de entrar.";
+  }
+
+  if (text.includes("User already registered")) {
+    return "Essa conta já existe. Tente entrar.";
+  }
+
+  if (text.includes("Password should be")) {
+    return "A senha precisa ter pelo menos 6 caracteres.";
+  }
+
+  if (text.includes("Failed to fetch")) {
+    return "Não foi possível conectar. Verifique sua internet.";
+  }
+
+  return "Erro: " + text;
+}
+
+async function logout() {
+  if (!supabaseClient) return;
+
+  const { error } = await supabaseClient.auth.signOut();
+
+  if (error) {
+    toast("Erro ao encerrar sessão: " + error.message);
+    return;
   }
 
   state.user = null;
   state.cloud = false;
 
   showAuth();
+  toast("Sessão encerrada.");
 }
+
+// =========================================================
+// 6. TELAS
+// =========================================================
 
 function showAuth() {
   $("#auth-screen")?.classList.remove("hidden");
@@ -287,19 +365,33 @@ function showApp() {
   $("#app")?.classList.remove("hidden");
 
   if (state.user) {
-    $("#user-email").textContent = state.user.email;
-    $("#user-label").textContent =
-      state.user.email.split("@")[0];
+    const email = state.user.email || "Operador";
+
+    if ($("#user-email")) {
+      $("#user-email").textContent = email;
+    }
+
+    if ($("#user-label")) {
+      $("#user-label").textContent = email.split("@")[0];
+    }
   }
 
-  $("#connection-status").textContent =
-    state.cloud ? "SUPABASE CONECTADO" : "SISTEMA LOCAL";
+  if ($("#connection-status")) {
+    $("#connection-status").textContent =
+      state.cloud ? "SUPABASE CONECTADO" : "DESCONECTADO";
+  }
 
-  $("#today-label").textContent =
-    new Date().toLocaleDateString("pt-BR");
+  if ($("#today-label")) {
+    $("#today-label").textContent =
+      new Date().toLocaleDateString("pt-BR");
+  }
 
   renderAll();
 }
+
+// =========================================================
+// 7. ENTRADA NO SISTEMA
+// =========================================================
 
 async function afterLogin() {
   state.cloud = true;
@@ -308,11 +400,11 @@ async function afterLogin() {
 
   showApp();
 
-  toast("Bem-vindo à RED CORPORATION.");
+  toast("Acesso autorizado. Bem-vindo à Night City.");
 }
 
 // =========================================================
-// 5. BANCO DE DADOS E SINCRONIZAÇÃO
+// 8. BANCO DE DADOS
 // =========================================================
 
 async function loadCloud() {
@@ -324,9 +416,10 @@ async function loadCloud() {
     .eq("user_id", state.user.id);
 
   if (error) {
-    console.error("Erro ao carregar registros:", error);
-    toast("Não foi possível carregar os registros.");
-    return;
+    console.error("Erro ao carregar dados:", error);
+    throw new Error(
+      "Não foi possível carregar seus registros: " + error.message
+    );
   }
 
   Object.keys(state.records).forEach(type => {
@@ -334,20 +427,20 @@ async function loadCloud() {
   });
 
   (data || []).forEach(row => {
-    if (state.records[row.record_type]) {
-      state.records[row.record_type].push({
-        id: row.id,
-        ...row.payload
+    const type = row.record_type;
+
+    if (state.records[type]) {
+      state.records[type].push({
+        ...row.payload,
+        id: row.id
       });
     }
   });
-
-  renderAll();
 }
 
 async function persist(type, record) {
-  if (!state.user || !supabaseClient) {
-    throw new Error("Usuário não autenticado.");
+  if (!state.user) {
+    throw new Error("Você precisa estar conectado.");
   }
 
   const { error } = await supabaseClient
@@ -360,17 +453,10 @@ async function persist(type, record) {
       updated_at: new Date().toISOString()
     });
 
-  if (error) {
-    console.error("Erro ao salvar:", error);
-    throw error;
-  }
+  if (error) throw error;
 }
 
 async function deleteCloud(type, id) {
-  if (!state.user || !supabaseClient) {
-    throw new Error("Usuário não autenticado.");
-  }
-
   const { error } = await supabaseClient
     .from("user_records")
     .delete()
@@ -382,7 +468,7 @@ async function deleteCloud(type, id) {
 }
 
 // =========================================================
-// 6. NAVEGAÇÃO
+// 9. NAVEGAÇÃO
 // =========================================================
 
 const PAGE_NAMES = {
@@ -390,10 +476,19 @@ const PAGE_NAMES = {
   characters: "Personagens",
   campaigns: "Campanhas",
   library: "Biblioteca",
-  weapons: "Arsenal",
+  arsenal: "Arsenal",
   cyberware: "Cyberware",
   vehicles: "Veículos",
   dice: "Dados & Testes"
+};
+
+const PAGE_TYPES = {
+  characters: "characters",
+  campaigns: "campaigns",
+  library: "library",
+  arsenal: "weapons",
+  cyberware: "cyberware",
+  vehicles: "vehicles"
 };
 
 function navigate(page) {
@@ -401,10 +496,10 @@ function navigate(page) {
 
   state.currentPage = page;
 
-  $$(".nav-item[data-page]").forEach(item => {
-    item.classList.toggle(
+  $$(".nav-item[data-page]").forEach(button => {
+    button.classList.toggle(
       "active",
-      item.dataset.page === page
+      button.dataset.page === page
     );
   });
 
@@ -414,38 +509,34 @@ function navigate(page) {
 
   $(`#page-${page}`)?.classList.add("active");
 
-  $("#page-title").textContent = PAGE_NAMES[page];
+  if ($("#page-title")) {
+    $("#page-title").textContent = PAGE_NAMES[page];
+  }
 
-  $("#breadcrumb").textContent =
-    `NIGHT CITY / ${PAGE_NAMES[page].toUpperCase()}`;
+  if ($("#breadcrumb")) {
+    $("#breadcrumb").textContent =
+      "NIGHT CITY / " + PAGE_NAMES[page].toUpperCase();
+  }
 
   renderAll();
 }
 
 // =========================================================
-// 7. RENDERIZAÇÃO DO SISTEMA
+// 10. DASHBOARD
 // =========================================================
 
-function renderAll() {
-  renderDashboard();
-
-  Object.keys(TYPES).forEach(type => {
-    renderList(type);
-  });
-}
-
 function renderDashboard() {
-  const counts = {
-    characters: state.records.characters.length,
-    campaigns: state.records.campaigns.length,
-    weapons: state.records.weapons.length,
-    cyberware: state.records.cyberware.length
+  const values = {
+    "stat-characters": state.records.characters.length,
+    "stat-campaigns": state.records.campaigns.length,
+    "stat-weapons": state.records.weapons.length,
+    "stat-cyberware": state.records.cyberware.length
   };
 
-  $("#stat-characters").textContent = counts.characters;
-  $("#stat-campaigns").textContent = counts.campaigns;
-  $("#stat-weapons").textContent = counts.weapons;
-  $("#stat-cyberware").textContent = counts.cyberware;
+  Object.entries(values).forEach(([id, value]) => {
+    const element = document.getElementById(id);
+    if (element) element.textContent = value;
+  });
 
   const recent = [];
 
@@ -453,14 +544,12 @@ function renderDashboard() {
     records.forEach(record => {
       recent.push({
         ...record,
-        type,
-        title: TYPES[type].title
+        type
       });
     });
   });
 
   const container = $("#recent-list");
-
   if (!container) return;
 
   if (!recent.length) {
@@ -470,40 +559,38 @@ function renderDashboard() {
   }
 
   container.innerHTML = recent
-    .slice(-6)
+    .slice(-8)
     .reverse()
     .map(record => `
       <div class="recent-item">
-        <strong>${escapeHtml(record.name)}</strong>
-        <span>${escapeHtml(record.title)}</span>
+        <strong>${escapeHtml(record.name || "Sem nome")}</strong>
+        <span>${escapeHtml(TYPES[record.type].title)}</span>
       </div>
     `)
     .join("");
 }
 
+// =========================================================
+// 11. LISTAGENS
+// =========================================================
+
 function renderList(type) {
   const container = $(`#list-${type}`);
-
   if (!container) return;
 
-  const search = $(`#search-${type}`)
-    ?.value.toLowerCase() || "";
+  const search =
+    $(`#search-${type}`)?.value.toLowerCase() || "";
 
-  const filter = $(`#filter-${type}`)
-    ?.value || "";
+  const filter =
+    $(`#filter-${type}`)?.value || "";
 
   let records = state.records[type] || [];
 
   records = records.filter(record => {
-    const text = JSON.stringify(record).toLowerCase();
+    const content = JSON.stringify(record).toLowerCase();
 
-    const matchesSearch = text.includes(search);
-
-    const matchesFilter =
-      !filter ||
-      record.category === filter;
-
-    return matchesSearch && matchesFilter;
+    return content.includes(search) &&
+      (!filter || record.category === filter);
   });
 
   const count = $(`#count-${type}`);
@@ -533,18 +620,18 @@ function renderList(type) {
         record.description ||
         record.content ||
         record.notes ||
-        "Nenhuma descrição disponível."
+        "Sem descrição."
       )}</p>
 
       <div class="record-actions">
         <button class="btn outline"
-          data-edit="${record.id}"
+          data-edit="${escapeHtml(record.id)}"
           data-type="${type}">
           EDITAR
         </button>
 
         <button class="btn outline"
-          data-delete="${record.id}"
+          data-delete="${escapeHtml(record.id)}"
           data-type="${type}">
           EXCLUIR
         </button>
@@ -553,8 +640,16 @@ function renderList(type) {
   `).join("");
 }
 
+function renderAll() {
+  renderDashboard();
+
+  Object.keys(TYPES).forEach(type => {
+    renderList(type);
+  });
+}
+
 // =========================================================
-// 8. FORMULÁRIOS DE CADASTRO
+// 12. FORMULÁRIOS
 // =========================================================
 
 function fieldMarkup(field, value = "") {
@@ -566,11 +661,7 @@ function fieldMarkup(field, value = "") {
     return `
       <label>
         ${escapeHtml(label)}
-        <textarea
-          name="${name}"
-          ${requiredAttr}
-          rows="4"
-        >${escapeHtml(value)}</textarea>
+        <textarea name="${name}" ${requiredAttr} rows="4">${escapeHtml(value)}</textarea>
       </label>
     `;
   }
@@ -582,10 +673,10 @@ function fieldMarkup(field, value = "") {
         <select name="${name}" ${requiredAttr}>
           <option value="">Selecione...</option>
           ${(options || []).map(option => `
-            <option
-              value="${escapeHtml(option)}"
-              ${value === option ? "selected" : ""}
-            >${escapeHtml(option)}</option>
+            <option value="${escapeHtml(option)}"
+              ${value === option ? "selected" : ""}>
+              ${escapeHtml(option)}
+            </option>
           `).join("")}
         </select>
       </label>
@@ -612,26 +703,28 @@ function openEditor(type, id = null) {
   state.editingId = id;
 
   const existing = id
-    ? state.records[type].find(record => record.id === id)
+    ? state.records[type].find(item => item.id === id)
     : null;
 
   $("#dialog-title").textContent =
     existing ? `Editar ${TYPES[type].title}` : `Novo ${TYPES[type].title}`;
 
   $("#dialog-eyebrow").textContent =
-    `DATABASE / ${TYPES[type].plural.toUpperCase()}`;
+    `DATABASE / ${TYPES[type].title.toUpperCase()}`;
 
   $("#dialog-error").textContent = "";
 
   $("#dialog-fields").innerHTML =
     TYPES[type].fields.map(field => {
-      const value = existing?.[field[0]] || "";
-      return fieldMarkup(field, value);
+      return fieldMarkup(
+        field,
+        existing?.[field[0]] || ""
+      );
     }).join("");
 
   const dialog = $("#record-dialog");
 
-  if (!dialog.open) {
+  if (dialog && !dialog.open) {
     dialog.showModal();
   }
 }
@@ -639,7 +732,7 @@ function openEditor(type, id = null) {
 function closeEditor() {
   const dialog = $("#record-dialog");
 
-  if (dialog.open) {
+  if (dialog?.open) {
     dialog.close();
   }
 
@@ -654,9 +747,7 @@ async function saveEditor(event) {
 
   if (!type || !TYPES[type]) return;
 
-  const form = event.currentTarget;
-
-  const formData = new FormData(form);
+  const formData = new FormData(event.currentTarget);
 
   const record = {
     id: state.editingId || generateId(),
@@ -667,51 +758,45 @@ async function saveEditor(event) {
     record[field[0]] = formData.get(field[0]) || "";
   });
 
-  const existingIndex = state.records[type].findIndex(
-    item => item.id === record.id
-  );
-
   try {
     await persist(type, record);
 
-    if (existingIndex >= 0) {
-      state.records[type][existingIndex] = record;
+    const index = state.records[type].findIndex(
+      item => item.id === record.id
+    );
+
+    if (index >= 0) {
+      state.records[type][index] = record;
     } else {
       state.records[type].push(record);
     }
 
     closeEditor();
-
     renderAll();
-
     toast("Registro salvo com sucesso.");
 
   } catch (error) {
     console.error(error);
 
     $("#dialog-error").textContent =
-      error.message || "Erro ao salvar registro.";
+      error.message || "Erro ao salvar.";
   }
 }
 
 // =========================================================
-// 9. EXCLUSÃO DE REGISTROS
+// 13. EXCLUIR REGISTROS
 // =========================================================
 
 async function deleteRecord(type, id) {
-  if (!TYPES[type]) return;
-
-  const record = state.records[type].find(
+  const record = state.records[type]?.find(
     item => item.id === id
   );
 
   if (!record) return;
 
-  const confirmed = confirm(
-    `Deseja realmente excluir "${record.name}"?`
-  );
-
-  if (!confirmed) return;
+  if (!confirm(`Deseja excluir "${record.name}"?`)) {
+    return;
+  }
 
   try {
     await deleteCloud(type, id);
@@ -721,22 +806,21 @@ async function deleteRecord(type, id) {
     );
 
     renderAll();
-
     toast("Registro excluído.");
 
   } catch (error) {
     console.error(error);
-    toast("Não foi possível excluir o registro.");
+    toast("Erro ao excluir: " + error.message);
   }
 }
 
 // =========================================================
-// 10. SISTEMA DE DADOS
+// 14. DADOS
 // =========================================================
 
 function rollDice() {
-  const quantity = Number($("#dice-qty").value);
-  const sides = Number($("#dice-type").value);
+  const quantity = Number($("#dice-qty")?.value || 1);
+  const sides = Number($("#dice-type")?.value || 10);
 
   const results = [];
 
@@ -753,39 +837,30 @@ function rollDice() {
 }
 
 function runTest() {
-  const bonus = Number($("#test-bonus").value) || 0;
-  const difficulty = Number($("#test-dt").value) || 0;
-  const modifier = Number($("#test-mod").value) || 0;
+  const bonus = Number($("#test-bonus")?.value || 0);
+  const difficulty = Number($("#test-dt")?.value || 0);
+  const modifier = Number($("#test-mod")?.value || 0);
 
   const roll = Math.floor(Math.random() * 10) + 1;
-
   const total = roll + bonus + modifier;
-
-  const success = total >= difficulty;
 
   $("#test-result").innerHTML = `
     <strong>${total}</strong>
-    <small>
-      D10: ${roll} | Bônus: ${bonus} | Modificador: ${modifier}
-    </small>
-    <strong>${success ? "SUCESSO" : "FALHA"}</strong>
+    <small>D10: ${roll} | Bônus: ${bonus} | Modificador: ${modifier}</small>
+    <strong>${total >= difficulty ? "SUCESSO" : "FALHA"}</strong>
   `;
 }
 
 // =========================================================
-// 11. EVENTOS DA INTERFACE
+// 15. EVENTOS
 // =========================================================
 
 function setup() {
-  // Login e cadastro
-
   $("#auth-form")?.addEventListener("submit", authSubmit);
 
   $("#auth-toggle")?.addEventListener("click", toggleAuthMode);
 
   $("#logout-btn")?.addEventListener("click", logout);
-
-  // Navegação
 
   $$(".nav-item[data-page]").forEach(button => {
     button.addEventListener("click", () => {
@@ -799,8 +874,6 @@ function setup() {
     });
   });
 
-  // Criar registros
-
   $$("[data-create]").forEach(button => {
     button.addEventListener("click", () => {
       openEditor(button.dataset.create);
@@ -808,22 +881,16 @@ function setup() {
   });
 
   $("#quick-add")?.addEventListener("click", () => {
-    if (TYPES[state.currentPage]) {
-      openEditor(state.currentPage);
-    } else {
-      openEditor("characters");
-    }
-  });
+    const type = PAGE_TYPES[state.currentPage];
 
-  // Formulário de registros
+    openEditor(type || "characters");
+  });
 
   $("#record-form")?.addEventListener("submit", saveEditor);
 
   $("#dialog-close")?.addEventListener("click", closeEditor);
 
   $("#dialog-cancel")?.addEventListener("click", closeEditor);
-
-  // Editar e excluir
 
   document.addEventListener("click", event => {
     const editButton = event.target.closest("[data-edit]");
@@ -846,8 +913,6 @@ function setup() {
     }
   });
 
-  // Pesquisa
-
   Object.keys(TYPES).forEach(type => {
     $(`#search-${type}`)?.addEventListener("input", () => {
       renderList(type);
@@ -858,21 +923,18 @@ function setup() {
     });
   });
 
-  // Dados
-
   $("#roll-btn")?.addEventListener("click", rollDice);
 
   $("#test-btn")?.addEventListener("click", runTest);
 }
 
 // =========================================================
-// 12. INICIALIZAÇÃO
+// 16. INICIALIZAÇÃO
 // =========================================================
 
 async function boot() {
   try {
     setup();
-
     initializeSupabase();
 
     setAuthMessage("Conectando ao banco de dados...");
@@ -888,17 +950,15 @@ async function boot() {
       await afterLogin();
     } else {
       showAuth();
-      setAuthMessage("Acesse sua conta ou crie um cadastro.");
+
+      setAuthMessage(
+        "Entre com sua conta ou crie um cadastro."
+      );
     }
 
     supabaseClient.auth.onAuthStateChange(
-      async (event, session) => {
-        if (session && !state.user) {
-          state.user = session.user;
-          await afterLogin();
-        }
-
-        if (!session && state.user) {
+      (event, session) => {
+        if (event === "SIGNED_OUT") {
           state.user = null;
           state.cloud = false;
           showAuth();
@@ -918,11 +978,11 @@ async function boot() {
 }
 
 // =========================================================
-// 13. CAPTURA DE ERROS
+// 17. CAPTURA DE ERROS
 // =========================================================
 
 window.addEventListener("error", event => {
-  console.error("Erro no sistema:", event.error);
+  console.error("Erro JavaScript:", event.error);
 });
 
 window.addEventListener("unhandledrejection", event => {
@@ -930,7 +990,7 @@ window.addEventListener("unhandledrejection", event => {
 });
 
 // =========================================================
-// INICIAR SISTEMA
+// INICIAR
 // =========================================================
 
 boot();
