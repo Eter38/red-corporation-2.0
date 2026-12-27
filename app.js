@@ -7,7 +7,7 @@
 const SUPABASE_URL = "https://agzbemkwxlmznykjdnnz.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_sVvaNd2O0yP9wEjarjJXSA_eIMKutod";
 
-const $ = (selector) => document.querySelector(selector);
+const $ = selector => document.querySelector(selector);
 
 const state = {
   client: null,
@@ -19,7 +19,7 @@ const state = {
 };
 
 /* =========================================================
-   ESTRUTURA DOS REGISTROS
+   TIPOS DE REGISTRO
 ========================================================= */
 
 const TYPES = {
@@ -33,7 +33,7 @@ const TYPES = {
         "Solo", "Netrunner", "Tech", "Medtech", "Media",
         "Exec", "Lawman", "Fixer", "Nomad", "Rockerboy"
       ]],
-      ["level", "NEX / Nível / Progressão", "text"],
+      ["level", "Progressão", "text"],
       ["age", "Idade", "number"],
       ["pronouns", "Pronomes", "text"],
       ["origin", "Origem", "text"],
@@ -54,23 +54,23 @@ const TYPES = {
       ["body", "BODY — Corpo", "number"],
       ["emp", "EMP — Empatia", "number"],
 
-      ["section", "COMBATE E SOBREVIVÊNCIA"],
+      ["section", "COMBATE"],
       ["hp", "Pontos de vida atuais", "number"],
       ["hpmax", "Pontos de vida máximos", "number"],
-      ["serious", "Ferimentos / Condição física", "textarea"],
+      ["serious", "Ferimentos", "textarea"],
       ["deathsave", "Teste de morte", "number"],
       ["armorhead", "Armadura da cabeça", "text"],
       ["armorbody", "Armadura do corpo", "text"],
-      ["armor", "Armadura adicional / Anotações", "text"],
+      ["armor", "Armadura adicional", "text"],
 
-      ["section", "HUMANIDADE E IMPLANTES"],
+      ["section", "HUMANIDADE"],
       ["humanity", "Humanidade atual", "number"],
       ["humanitymax", "Humanidade máxima", "number"],
       ["cyberware", "Cyberware instalado", "textarea"],
 
       ["section", "EQUIPAMENTOS"],
-      ["weapon", "Armas e equipamentos (registro antigo)", "textarea"],
-      ["weapons", "Arsenal e armas equipadas", "textarea"],
+      ["weapon", "Armas antigas / adicionais", "textarea"],
+      ["weapons", "Armas equipadas", "textarea"],
       ["inventory", "Inventário", "textarea"],
       ["clothing", "Roupas e acessórios", "textarea"],
       ["money", "Eurodólares (eb)", "number"],
@@ -78,16 +78,14 @@ const TYPES = {
       ["section", "PERÍCIAS"],
       ["skills", "Perícias e níveis", "textarea"],
 
-      ["section", "HISTÓRICO E RELACIONAMENTOS"],
+      ["section", "HISTÓRICO"],
       ["lifepath", "Caminho de vida", "textarea"],
       ["background", "História do personagem", "textarea"],
       ["friends", "Amigos e contatos", "textarea"],
       ["enemies", "Inimigos e rivais", "textarea"],
       ["family", "Família", "textarea"],
       ["goals", "Objetivos", "textarea"],
-      ["trauma", "Traumas e acontecimentos marcantes", "textarea"],
-
-      ["section", "ANOTAÇÕES"],
+      ["trauma", "Traumas", "textarea"],
       ["notes", "Anotações gerais", "textarea"]
     ]
   },
@@ -143,7 +141,7 @@ const TYPES = {
       ["category", "Categoria", "select", false, [
         "Neural", "Óptico", "Esquelético", "Arma integrada", "Outro"
       ]],
-      ["humanity_cost", "Custo de humanidade", "text"],
+      ["humanity_cost", "Custo de humanidade", "number"],
       ["price", "Preço (eb)", "number"],
       ["description", "Descrição", "textarea"]
     ]
@@ -313,17 +311,11 @@ function navigate(page) {
   state.page = page;
 
   document.querySelectorAll(".page").forEach(el => {
-    el.classList.toggle(
-      "active",
-      el.id === "page-" + page
-    );
+    el.classList.toggle("active", el.id === "page-" + page);
   });
 
   document.querySelectorAll(".nav-item[data-page]").forEach(el => {
-    el.classList.toggle(
-      "active",
-      el.dataset.page === page
-    );
+    el.classList.toggle("active", el.dataset.page === page);
   });
 
   const names = {
@@ -353,6 +345,596 @@ function getRecords(type) {
   return state.records.filter(
     record => record.record_type === type
   );
+}
+
+/* =========================================================
+   FICHA INDIVIDUAL — CÁLCULOS
+========================================================= */
+
+function getCharacterStats(p) {
+  const body = Number(p.body) || 0;
+  const will = Number(p.will) || 0;
+  const emp = Number(p.emp) || 0;
+
+  const hasAttributes =
+    p.body !== "" && p.body != null &&
+    p.will !== "" && p.will != null;
+
+  const hpMax = hasAttributes
+    ? 10 + 5 * Math.ceil((body + will) / 2)
+    : Number(p.hpmax) || 0;
+
+  const humanityMax = emp * 10;
+
+  const hp = p.hp == null || p.hp === ""
+    ? hpMax
+    : Number(p.hp);
+
+  const humanity = p.humanity == null || p.humanity === ""
+    ? humanityMax
+    : Number(p.humanity);
+
+  const seriouslyWounded = Math.ceil(hpMax / 2);
+
+  let condition = "SAUDÁVEL";
+
+  if (hp <= 0) {
+    condition = "MORTALMENTE FERIDO";
+  } else if (hp <= seriouslyWounded) {
+    condition = "FERIDO GRAVEMENTE";
+  } else if (hp < hpMax) {
+    condition = "FERIDO";
+  }
+
+  return {
+    body,
+    will,
+    emp,
+    hpMax,
+    hp,
+    humanityMax,
+    humanity,
+    seriouslyWounded,
+    deathSave: body,
+    condition
+  };
+}
+
+/* =========================================================
+   ESTILO DA FICHA
+========================================================= */
+
+function setupCharacterSheetStyles() {
+  if ($("#character-sheet-styles")) return;
+
+  const style = document.createElement("style");
+  style.id = "character-sheet-styles";
+
+  style.textContent = `
+    #character-sheet {
+      width:min(900px,calc(100% - 24px));
+      max-width:900px;
+      max-height:90vh;
+      overflow-y:auto;
+      color:#eee;
+      background:#101313;
+      border:1px solid #653035;
+      padding:22px;
+      box-shadow:0 20px 80px #000b;
+    }
+
+    #character-sheet::backdrop {
+      background:#000c;
+      backdrop-filter:blur(4px);
+    }
+
+    #character-sheet .dialog-head {
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:15px;
+      border-bottom:1px solid #392326;
+      padding-bottom:15px;
+    }
+
+    #character-sheet .dialog-head h3 {
+      margin:4px 0;
+      font:700 28px Rajdhani,sans-serif;
+      color:#fff;
+    }
+
+    #character-sheet .eyebrow {
+      color:#e52b35;
+      font:11px "Share Tech Mono",monospace;
+    }
+
+    #character-sheet .muted {
+      color:#8d9995;
+      font-size:12px;
+    }
+
+    #character-sheet .icon-btn {
+      background:#211517;
+      border:1px solid #653035;
+      color:#fff;
+      font-size:24px;
+      width:38px;
+      height:38px;
+      cursor:pointer;
+    }
+
+    .sheet-status {
+      display:flex;
+      flex-wrap:wrap;
+      gap:10px;
+      margin:18px 0;
+    }
+
+    .sheet-status span {
+      padding:8px 12px;
+      background:#211517;
+      border:1px solid #57272c;
+      color:#f1c84b;
+      font:11px "Share Tech Mono",monospace;
+    }
+
+    .sheet-heading {
+      margin:24px 0 12px;
+      padding-bottom:8px;
+      border-bottom:1px solid #392326;
+      color:#e52b35;
+      font:700 16px Rajdhani,sans-serif;
+      letter-spacing:1px;
+    }
+
+    .sheet-attributes {
+      display:grid;
+      grid-template-columns:repeat(5,1fr);
+      gap:8px;
+    }
+
+    .sheet-attribute {
+      padding:14px 8px;
+      background:#090c0c;
+      border:1px solid #292e2e;
+      text-align:center;
+    }
+
+    .sheet-attribute strong,
+    .sheet-attribute small {
+      display:block;
+    }
+
+    .sheet-attribute strong {
+      font:700 26px Rajdhani,sans-serif;
+      color:#fff;
+    }
+
+    .sheet-attribute small {
+      color:#e52b35;
+      font:11px "Share Tech Mono",monospace;
+    }
+
+    .sheet-vitals {
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:12px;
+    }
+
+    .sheet-vital {
+      padding:18px;
+      background:#090c0c;
+      border:1px solid #292e2e;
+    }
+
+    .sheet-vital > small,
+    .sheet-vital > strong {
+      display:block;
+    }
+
+    .sheet-vital > small {
+      color:#8b9692;
+      font:10px "Share Tech Mono",monospace;
+    }
+
+    .sheet-vital > strong {
+      margin:8px 0;
+      font:700 30px Rajdhani,sans-serif;
+    }
+
+    .sheet-bar {
+      height:8px;
+      background:#303535;
+      margin:10px 0;
+    }
+
+    .sheet-bar span {
+      display:block;
+      height:100%;
+      background:#e52b35;
+      transition:width .2s;
+    }
+
+    .humanity-bar span {
+      background:#62d49b;
+    }
+
+    .sheet-controls {
+      display:flex;
+      gap:8px;
+      margin-top:14px;
+    }
+
+    .sheet-controls button {
+      flex:1;
+      padding:9px;
+      color:#fff;
+      background:#202626;
+      border:1px solid #454d4b;
+      font:11px Rajdhani,sans-serif;
+      cursor:pointer;
+    }
+
+    .sheet-controls button:hover {
+      border-color:#e52b35;
+    }
+
+    .sheet-combat-info {
+      display:grid;
+      grid-template-columns:repeat(4,1fr);
+      gap:8px;
+      margin-top:12px;
+    }
+
+    .sheet-combat-info div {
+      padding:12px;
+      background:#111414;
+      border:1px solid #292e2e;
+      min-width:0;
+    }
+
+    .sheet-combat-info small,
+    .sheet-combat-info strong {
+      display:block;
+      overflow-wrap:anywhere;
+    }
+
+    .sheet-combat-info small {
+      color:#8b9692;
+      font:9px "Share Tech Mono",monospace;
+    }
+
+    .sheet-combat-info strong {
+      margin-top:6px;
+      font:700 16px Rajdhani,sans-serif;
+    }
+
+    .sheet-details {
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:10px;
+    }
+
+    .sheet-section {
+      padding:13px;
+      background:#111414;
+      border:1px solid #292e2e;
+      min-width:0;
+    }
+
+    .sheet-section h4 {
+      margin:0 0 8px;
+      color:#e52b35;
+      font:700 13px Rajdhani,sans-serif;
+    }
+
+    .sheet-section p {
+      margin:0;
+      color:#c2cbc7;
+      font-size:12px;
+      line-height:1.6;
+      white-space:pre-wrap;
+      overflow-wrap:anywhere;
+    }
+
+    .sheet-actions {
+      display:flex;
+      gap:10px;
+      justify-content:flex-end;
+      margin-top:22px;
+    }
+
+    .sheet-actions button {
+      padding:11px 18px;
+      border:1px solid #653035;
+      background:#211517;
+      color:white;
+      cursor:pointer;
+      font:700 12px Rajdhani,sans-serif;
+    }
+
+    .sheet-actions button.primary {
+      background:#b51e2b;
+      border-color:#e52b35;
+    }
+
+    @media(max-width:600px) {
+      #character-sheet { padding:14px; }
+      .sheet-attributes { grid-template-columns:repeat(2,1fr); }
+      .sheet-vitals { grid-template-columns:1fr; }
+      .sheet-combat-info { grid-template-columns:repeat(2,1fr); }
+      .sheet-details { grid-template-columns:1fr; }
+    }
+  `;
+
+  document.head.appendChild(style);
+}
+
+/* =========================================================
+   FICHA INDIVIDUAL — JANELA
+========================================================= */
+
+function ensureCharacterSheet() {
+  if ($("#character-sheet")) return;
+
+  const dialog = document.createElement("dialog");
+  dialog.id = "character-sheet";
+  dialog.className = "record-dialog character-sheet";
+
+  dialog.innerHTML = `
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow">NIGHT CITY DATABASE // PERSONNEL FILE</p>
+        <h3 id="sheet-name">PERSONAGEM</h3>
+        <p id="sheet-role" class="muted"></p>
+      </div>
+
+      <button class="icon-btn" id="sheet-close" type="button">×</button>
+    </div>
+
+    <div id="sheet-content"></div>
+  `;
+
+  document.body.appendChild(dialog);
+
+  dialog.querySelector("#sheet-close").addEventListener("click", () => {
+    dialog.close();
+  });
+
+  dialog.addEventListener("click", event => {
+    if (event.target === dialog) dialog.close();
+  });
+}
+
+function openCharacterSheet(id) {
+  const record = state.records.find(item => item.id === id);
+
+  if (!record || record.record_type !== "characters") return;
+
+  ensureCharacterSheet();
+  renderCharacterSheet(record);
+
+  $("#character-sheet").showModal();
+}
+
+/* =========================================================
+   RENDERIZAÇÃO DA FICHA
+========================================================= */
+
+function renderCharacterSheet(record) {
+  const p = record.payload || {};
+  const stats = getCharacterStats(p);
+
+  $("#sheet-name").textContent =
+    p.name || "SEM IDENTIFICAÇÃO";
+
+  $("#sheet-role").textContent =
+    `${p.role || "Função não definida"} // ${p.player || "Jogador não definido"}`;
+
+  const attributes = [
+    ["INT", p.int],
+    ["REF", p.ref],
+    ["DEX", p.dex],
+    ["TECH", p.tech],
+    ["COOL", p.cool],
+    ["WILL", p.will],
+    ["LUCK", p.luck],
+    ["MOVE", p.move],
+    ["BODY", p.body],
+    ["EMP", p.emp]
+  ];
+
+  const attributeHTML = attributes.map(([name, value]) => `
+    <div class="sheet-attribute">
+      <strong>${escapeHTML(value ?? "—")}</strong>
+      <small>${name}</small>
+    </div>
+  `).join("");
+
+  const hpPercent = stats.hpMax
+    ? Math.max(0, Math.min(100, stats.hp / stats.hpMax * 100))
+    : 0;
+
+  const humanityPercent = stats.humanityMax
+    ? Math.max(0, Math.min(100, stats.humanity / stats.humanityMax * 100))
+    : 0;
+
+  const sections = [
+    ["APARÊNCIA", p.style],
+    ["PERSONALIDADE", p.personality],
+    ["MOTIVAÇÃO", p.motivation],
+    ["PERÍCIAS", p.skills],
+    ["ARMAS EQUIPADAS", p.weapons || p.weapon],
+    ["CYBERWARE", p.cyberware],
+    ["INVENTÁRIO", p.inventory],
+    ["ROUPAS E ACESSÓRIOS", p.clothing],
+    ["HISTÓRIA", p.background],
+    ["CAMINHO DE VIDA", p.lifepath],
+    ["AMIGOS E CONTATOS", p.friends],
+    ["INIMIGOS", p.enemies],
+    ["FAMÍLIA", p.family],
+    ["OBJETIVOS", p.goals],
+    ["TRAUMAS", p.trauma],
+    ["ANOTAÇÕES", p.notes]
+  ];
+
+  const detailsHTML = sections
+    .filter(([label, value]) => value)
+    .map(([label, value]) => `
+      <section class="sheet-section">
+        <h4>${label}</h4>
+        <p>${escapeHTML(value)}</p>
+      </section>
+    `).join("");
+
+  $("#sheet-content").innerHTML = `
+    <div class="sheet-status">
+      <span>${escapeHTML(stats.condition)}</span>
+      <span>${escapeHTML(p.origin || "Origem desconhecida")}</span>
+      <span>${escapeHTML(p.age ?? "—")} ANOS</span>
+    </div>
+
+    <h4 class="sheet-heading">ATRIBUTOS</h4>
+
+    <div class="sheet-attributes">
+      ${attributeHTML}
+    </div>
+
+    <h4 class="sheet-heading">COMBATE E SOBREVIVÊNCIA</h4>
+
+    <div class="sheet-vitals">
+      <div class="sheet-vital">
+        <small>PONTOS DE VIDA</small>
+        <strong>${stats.hp} / ${stats.hpMax}</strong>
+
+        <div class="sheet-bar">
+          <span style="width:${hpPercent}%"></span>
+        </div>
+
+        <small>Ferimento grave: ${stats.seriouslyWounded} HP ou menos</small>
+
+        <div class="sheet-controls">
+          <button type="button" data-sheet-action="damage">− DANO</button>
+          <button type="button" data-sheet-action="heal">＋ CURA</button>
+        </div>
+      </div>
+
+      <div class="sheet-vital">
+        <small>HUMANIDADE</small>
+        <strong>${stats.humanity} / ${stats.humanityMax || "—"}</strong>
+
+        <div class="sheet-bar humanity-bar">
+          <span style="width:${humanityPercent}%"></span>
+        </div>
+
+        <small>Empatia: ${stats.emp || "—"}</small>
+
+        <div class="sheet-controls">
+          <button type="button" data-sheet-action="humanity-loss">− PERDA</button>
+          <button type="button" data-sheet-action="humanity-gain">＋ RECUPERAR</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheet-combat-info">
+      <div>
+        <small>DEATH SAVE</small>
+        <strong>${stats.deathSave || "—"}</strong>
+      </div>
+
+      <div>
+        <small>ARMADURA DA CABEÇA</small>
+        <strong>${escapeHTML(p.armorhead || "—")}</strong>
+      </div>
+
+      <div>
+        <small>ARMADURA DO CORPO</small>
+        <strong>${escapeHTML(p.armorbody || p.armor || "—")}</strong>
+      </div>
+
+      <div>
+        <small>EURODÓLARES</small>
+        <strong>${escapeHTML(p.money ?? 0)} eb</strong>
+      </div>
+    </div>
+
+    <h4 class="sheet-heading">REGISTRO DO OPERADOR</h4>
+
+    <div class="sheet-details">
+      ${detailsHTML || '<p class="empty">Nenhuma informação adicional cadastrada.</p>'}
+    </div>
+
+    <div class="sheet-actions">
+      <button type="button" data-sheet-action="edit">EDITAR FICHA</button>
+      <button type="button" class="primary" data-sheet-action="close">FECHAR</button>
+    </div>
+  `;
+
+  $("#sheet-content")
+    .querySelectorAll("[data-sheet-action]")
+    .forEach(button => {
+      button.addEventListener("click", () => {
+        handleSheetAction(button.dataset.sheetAction, record.id);
+      });
+    });
+}
+
+/* =========================================================
+   AÇÕES DA FICHA
+========================================================= */
+
+async function handleSheetAction(action, id) {
+  const record = state.records.find(item => item.id === id);
+
+  if (!record) return;
+
+  if (action === "close") {
+    $("#character-sheet").close();
+    return;
+  }
+
+  if (action === "edit") {
+    $("#character-sheet").close();
+    openRecordDialog("characters", record);
+    return;
+  }
+
+  const p = { ...record.payload };
+  const stats = getCharacterStats(p);
+
+  if (action === "damage" || action === "heal") {
+    const amount = Number(prompt("Quantidade de pontos:", "5"));
+
+    if (!Number.isFinite(amount) || amount <= 0) return;
+
+    p.hp = action === "damage"
+      ? Math.max(0, stats.hp - amount)
+      : Math.min(stats.hpMax, stats.hp + amount);
+  }
+
+  if (action === "humanity-loss" || action === "humanity-gain") {
+    const amount = Number(prompt("Quantidade de humanidade:", "1"));
+
+    if (!Number.isFinite(amount) || amount <= 0) return;
+
+    p.humanity = action === "humanity-loss"
+      ? Math.max(0, stats.humanity - amount)
+      : Math.min(stats.humanityMax, stats.humanity + amount);
+  }
+
+  try {
+    await saveRecord("characters", p, id);
+
+    const updated = state.records.find(item => item.id === id);
+
+    if (updated) {
+      renderCharacterSheet(updated);
+    }
+
+    notify("Ficha atualizada na nuvem.");
+  } catch (error) {
+    alert("Não foi possível atualizar a ficha: " + error.message);
+  }
 }
 
 /* =========================================================
@@ -405,15 +987,19 @@ function renderList(type) {
 
     return `
       <article class="record-card">
-        <div class="record-meta">
-          ${escapeHTML(category)}
-        </div>
+        <div class="record-meta">${escapeHTML(category)}</div>
 
         <h4>${escapeHTML(title)}</h4>
 
         <p>${escapeHTML(description).slice(0, 240)}</p>
 
         <div class="record-actions">
+          ${type === "characters" ? `
+            <button class="btn primary" data-sheet="${escapeHTML(record.id)}">
+              FICHA
+            </button>
+          ` : ""}
+
           <button class="btn outline" data-edit="${escapeHTML(record.id)}">
             EDITAR
           </button>
@@ -546,11 +1132,7 @@ function openRecordDialog(type, record = null) {
   $("#dialog-error").textContent = "";
 
   $("#dialog-fields").innerHTML = `
-    <input
-      type="hidden"
-      name="record_type"
-      value="${type}"
-    >
+    <input type="hidden" name="record_type" value="${type}">
 
     ${TYPES[type].fields.map(
       field => fieldHTML(field, payload)
@@ -627,8 +1209,14 @@ function setupNavigation() {
   });
 
   document.body.addEventListener("click", event => {
+    const sheet = event.target.closest("[data-sheet]");
     const edit = event.target.closest("[data-edit]");
     const remove = event.target.closest("[data-delete]");
+
+    if (sheet) {
+      openCharacterSheet(sheet.dataset.sheet);
+      return;
+    }
 
     if (edit) {
       const record = state.records.find(
@@ -838,6 +1426,7 @@ async function boot() {
     setupNavigation();
     setupAuth();
     setupDice();
+    setupCharacterSheetStyles();
     initializeSupabase();
 
     const { data, error } =
