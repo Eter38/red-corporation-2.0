@@ -1,212 +1,281 @@
-
+ 
 /* =========================================================
-   RED CORPORATION 2.0
-   NIGHT CITY DATABASE
-   Aplicação principal
+   RED CORPORATION 2.0 — NIGHT CITY DATABASE
+   Sistema principal: autenticação, banco de dados e módulos
 ========================================================= */
 
-// SUPABASE
+// =========================================================
+// 1. CONFIGURAÇÃO DO SUPABASE
+// =========================================================
+
 const SUPABASE_URL = "https://agzbemkwxlmznykjdnnz.supabase.co";
+
 const SUPABASE_ANON_KEY = "sb_publishable_sVvaNd2O0yP9wEjarjJXSA_eIMKutod";
 
-const $ = (selector) => document.querySelector(selector);
-const $$ = (selector) => [...document.querySelectorAll(selector)];
+let supabaseClient = null;
 
-const LOCAL_KEY = "redcorp_2_records";
+// =========================================================
+// 2. ESTADO DO SISTEMA
+// =========================================================
 
-let supabase = null;
+const state = {
+  user: null,
+  cloud: false,
+  authMode: "login",
+  currentPage: "dashboard",
+  editingId: null,
+  editingType: null,
+  records: {
+    characters: [],
+    campaigns: [],
+    library: [],
+    weapons: [],
+    cyberware: [],
+    vehicles: []
+  }
+};
 
 const TYPES = {
   characters: {
-    label: "Personagem",
+    title: "Personagem",
+    plural: "Personagens",
     fields: [
-      ["name", "Nome do personagem", "text", true],
-      ["role", "Função / classe", "text"],
-      ["handle", "Codinome", "text"],
-      ["origin", "Origem / passado", "text"],
+      ["name", "Nome", "text", true],
+      ["role", "Classe / Função", "text"],
+      ["level", "Nível / NEX", "text"],
       ["stats", "Atributos", "text"],
-      ["skills", "Perícias", "textarea"],
-      ["weapons", "Armas e equipamentos", "textarea"],
-      ["cyberware", "Cyberware instalado", "textarea"],
+      ["description", "História / Descrição", "textarea"],
       ["notes", "Anotações", "textarea"]
     ]
   },
 
   campaigns: {
-    label: "Campanha",
+    title: "Campanha",
+    plural: "Campanhas",
     fields: [
       ["name", "Nome da campanha", "text", true],
-      ["status", "Status", "select", false,
-        ["Planejamento", "Em andamento", "Concluída", "Pausada"]],
-      ["gm", "Mestre", "text"],
-      ["players", "Jogadores", "textarea"],
-      ["summary", "Sinopse", "textarea"],
-      ["notes", "Anotações / sessões", "textarea"]
+      ["system", "Sistema", "text"],
+      ["status", "Status", "select", false, ["Em andamento", "Concluída", "Pausada"]],
+      ["description", "Descrição", "textarea"],
+      ["notes", "Anotações", "textarea"]
     ]
   },
 
   library: {
-    label: "Documento",
+    title: "Documento",
+    plural: "Biblioteca",
     fields: [
       ["name", "Título", "text", true],
-      ["category", "Categoria", "select", false,
-        ["NPC", "Local", "Missão", "Facção", "Lore", "Outro"]],
-      ["tags", "Tags", "text"],
-      ["content", "Conteúdo", "textarea"]
+      ["category", "Categoria", "text"],
+      ["content", "Conteúdo", "textarea"],
+      ["notes", "Observações", "textarea"]
     ]
   },
 
   weapons: {
-    label: "Item do arsenal",
+    title: "Item do arsenal",
+    plural: "Arsenal",
     fields: [
-      ["name", "Nome", "text", true],
-      ["category", "Categoria", "select", false,
-        ["Arma de fogo", "Corpo a corpo", "Explosivo", "Equipamento"]],
-      ["system", "Sistema / origem", "select", false,
-        ["Cyberpunk RED", "Cyberpunk 2077", "Homebrew"]],
+      ["name", "Nome do item", "text", true],
+      ["category", "Categoria", "select", false, ["Arma de fogo", "Corpo a corpo", "Explosivo", "Equipamento"]],
       ["damage", "Dano", "text"],
       ["price", "Preço", "text"],
-      ["description", "Descrição e efeitos", "textarea"]
+      ["description", "Descrição", "textarea"],
+      ["notes", "Observações", "textarea"]
     ]
   },
 
   cyberware: {
-    label: "Implante",
+    title: "Implante",
+    plural: "Cyberware",
     fields: [
-      ["name", "Nome", "text", true],
-      ["category", "Categoria", "select", false,
-        ["Neural", "Óptico", "Esquelético", "Arma integrada", "Outro"]],
-      ["system", "Sistema / origem", "select", false,
-        ["Cyberpunk RED", "Cyberpunk 2077", "Homebrew"]],
+      ["name", "Nome do implante", "text", true],
+      ["category", "Categoria", "select", false, ["Neural", "Óptico", "Esquelético", "Arma integrada", "Outro"]],
       ["humanity", "Custo de humanidade", "text"],
       ["price", "Preço", "text"],
-      ["slots", "Espaços / instalação", "text"],
-      ["effects", "Efeitos e limitações", "textarea"]
+      ["description", "Descrição", "textarea"],
+      ["notes", "Observações", "textarea"]
     ]
   },
 
   vehicles: {
-    label: "Veículo",
+    title: "Veículo",
+    plural: "Veículos",
     fields: [
-      ["name", "Nome", "text", true],
-      ["type", "Tipo", "select", false,
-        ["Carro", "Moto", "Caminhão", "Aeronave", "Outro"]],
+      ["name", "Nome do veículo", "text", true],
       ["manufacturer", "Fabricante", "text"],
+      ["type", "Tipo", "text"],
       ["speed", "Velocidade", "text"],
       ["price", "Preço", "text"],
-      ["description", "Descrição / modificações", "textarea"]
+      ["description", "Descrição", "textarea"]
     ]
   }
 };
 
-const state = {
-  user: null,
-  cloud: false,
-  data: Object.fromEntries(
-    Object.keys(TYPES).map(type => [type, []])
-  ),
-  editing: null
-};
+// =========================================================
+// 3. ELEMENTOS E FUNÇÕES AUXILIARES
+// =========================================================
 
-/* =========================================================
-   INICIALIZAÇÃO DO SUPABASE
-========================================================= */
+const $ = selector => document.querySelector(selector);
 
-function initializeSupabase() {
-  try {
-    if (
-      !window.supabase ||
-      typeof window.supabase.createClient !== "function"
-    ) {
-      console.error("Biblioteca Supabase não encontrada.");
-      return false;
-    }
+const $$ = selector => document.querySelectorAll(selector);
 
-    supabase = window.supabase.createClient(
-      SUPABASE_URL,
-      SUPABASE_ANON_KEY
-    );
-
-    console.log("RED CORPORATION: Supabase inicializado.");
-    return true;
-
-  } catch (error) {
-    console.error("Falha ao inicializar Supabase:", error);
-    supabase = null;
-    return false;
-  }
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[char]);
 }
-
-/* =========================================================
-   UTILITÁRIOS
-========================================================= */
 
 function toast(message) {
   const element = $("#toast");
+
   if (!element) return;
 
   element.textContent = message;
   element.classList.add("show");
 
-  setTimeout(() => {
+  clearTimeout(toast.timer);
+
+  toast.timer = setTimeout(() => {
     element.classList.remove("show");
-  }, 2600);
+  }, 3000);
 }
 
 function setAuthMessage(message) {
   const element = $("#auth-message");
-  if (element) element.textContent = message;
+
+  if (element) {
+    element.textContent = message;
+  }
 }
 
-function escapeHtml(value = "") {
-  return String(value).replace(/[&<>"']/g, character => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  }[character]));
+function generateId() {
+  return crypto.randomUUID();
 }
 
-function createId() {
-  if (crypto.randomUUID) {
-    return crypto.randomUUID();
+function formatDate(date) {
+  return new Date(date).toLocaleDateString("pt-BR");
+}
+
+// =========================================================
+// 4. AUTENTICAÇÃO
+// =========================================================
+
+function initializeSupabase() {
+  if (!window.supabase) {
+    throw new Error("Biblioteca do Supabase não foi carregada.");
   }
 
-  return Date.now().toString(36) +
-    Math.random().toString(36).slice(2);
+  supabaseClient = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY
+  );
 }
 
-/* =========================================================
-   ARMAZENAMENTO LOCAL
-========================================================= */
+function toggleAuthMode() {
+  state.authMode =
+    state.authMode === "login" ? "register" : "login";
 
-function localRead() {
+  const button = $("#auth-submit");
+  const toggle = $("#auth-toggle");
+  const password = $("#auth-password");
+
+  if (state.authMode === "register") {
+    button.textContent = "CRIAR CONTA";
+    toggle.textContent = "Já possui conta? Entrar";
+    password.autocomplete = "new-password";
+
+    setAuthMessage("Preencha os campos para criar sua conta.");
+  } else {
+    button.textContent = "ENTRAR NO SISTEMA";
+    toggle.textContent = "Não tem conta? Criar cadastro";
+    password.autocomplete = "current-password";
+
+    setAuthMessage("Acesso protegido. Seus registros são privados.");
+  }
+}
+
+async function authSubmit(event) {
+  event.preventDefault();
+
+  if (!supabaseClient) {
+    setAuthMessage("Erro: Supabase não inicializado.");
+    return;
+  }
+
+  const email = $("#auth-email").value.trim();
+  const password = $("#auth-password").value;
+
+  const button = $("#auth-submit");
+
+  button.disabled = true;
+  button.textContent = "CONECTANDO...";
+
   try {
-    return JSON.parse(
-      localStorage.getItem(LOCAL_KEY)
-    ) || {};
+    let result;
+
+    if (state.authMode === "register") {
+      result = await supabaseClient.auth.signUp({
+        email,
+        password
+      });
+
+      if (result.error) throw result.error;
+
+      if (result.data.session) {
+        state.user = result.data.session.user;
+        await afterLogin();
+      } else {
+        setAuthMessage(
+          "Cadastro realizado! Verifique seu e-mail para confirmar a conta."
+        );
+      }
+
+    } else {
+      result = await supabaseClient.auth.signInWithPassword({
+        email,
+        password
+      });
+
+      if (result.error) throw result.error;
+
+      state.user = result.data.user;
+
+      await afterLogin();
+    }
+
   } catch (error) {
-    console.error("Erro ao ler dados locais:", error);
-    return {};
+    console.error("Erro de autenticação:", error);
+    setAuthMessage(error.message || "Não foi possível autenticar.");
+  } finally {
+    button.disabled = false;
+
+    button.textContent =
+      state.authMode === "register"
+        ? "CRIAR CONTA"
+        : "ENTRAR NO SISTEMA";
   }
 }
 
-function localWrite() {
-  try {
-    localStorage.setItem(
-      LOCAL_KEY,
-      JSON.stringify(state.data)
-    );
-  } catch (error) {
-    console.error("Erro ao salvar dados locais:", error);
-    toast("Não foi possível salvar neste navegador.");
-  }
-}
+async function logout() {
+  if (supabaseClient) {
+    const { error } = await supabaseClient.auth.signOut();
 
-/* =========================================================
-   INTERFACE DE AUTENTICAÇÃO
-========================================================= */
+    if (error) {
+      toast("Erro ao encerrar sessão.");
+      return;
+    }
+  }
+
+  state.user = null;
+  state.cloud = false;
+
+  showAuth();
+}
 
 function showAuth() {
   $("#auth-screen")?.classList.remove("hidden");
@@ -217,697 +286,511 @@ function showApp() {
   $("#auth-screen")?.classList.add("hidden");
   $("#app")?.classList.remove("hidden");
 
-  if (!state.cloud) {
-    const saved = localRead();
-
-    Object.keys(TYPES).forEach(type => {
-      state.data[type] = Array.isArray(saved[type])
-        ? saved[type]
-        : [];
-    });
-  }
-
-  if ($("#user-label")) {
+  if (state.user) {
+    $("#user-email").textContent = state.user.email;
     $("#user-label").textContent =
-      state.user ? "OPERADOR" : "OPERADOR LOCAL";
+      state.user.email.split("@")[0];
   }
 
-  if ($("#user-email")) {
-    $("#user-email").textContent =
-      state.user?.email || "Dados neste navegador";
-  }
+  $("#connection-status").textContent =
+    state.cloud ? "SUPABASE CONECTADO" : "SISTEMA LOCAL";
 
-  if ($("#connection-status")) {
-    $("#connection-status").textContent =
-      state.cloud ? "NUVEM CONECTADA" : "MODO LOCAL";
-  }
-
-  if ($("#today-label")) {
-    $("#today-label").textContent =
-      new Intl.DateTimeFormat("pt-BR", {
-        dateStyle: "medium"
-      }).format(new Date());
-  }
+  $("#today-label").textContent =
+    new Date().toLocaleDateString("pt-BR");
 
   renderAll();
 }
 
-function toggleAuthMode() {
-  const button = $("#auth-submit");
-  const toggle = $("#auth-toggle");
+async function afterLogin() {
+  state.cloud = true;
 
-  if (!button || !toggle) {
-    console.error("Elementos de autenticação não encontrados.");
-    return;
-  }
+  await loadCloud();
 
-  const signup = button.dataset.mode !== "signup";
+  showApp();
 
-  button.dataset.mode = signup ? "signup" : "login";
-
-  button.textContent = signup
-    ? "CRIAR CONTA"
-    : "ENTRAR NO SISTEMA";
-
-  toggle.textContent = signup
-    ? "Já tem conta? Entrar"
-    : "Não tem conta? Criar cadastro";
-
-  if ($("#auth-password")) {
-    $("#auth-password").autocomplete =
-      signup ? "new-password" : "current-password";
-  }
-
-  setAuthMessage(
-    signup
-      ? "Preencha os campos para criar sua conta."
-      : "Entre com sua conta."
-  );
-
-  console.log("Modo de autenticação:", signup ? "Cadastro" : "Login");
+  toast("Bem-vindo à RED CORPORATION.");
 }
 
-/* =========================================================
-   LOGIN E CADASTRO
-========================================================= */
-
-async function authSubmit(event) {
-  event.preventDefault();
-
-  const email = $("#auth-email")?.value.trim() || "";
-  const password = $("#auth-password")?.value || "";
-
-  const button = $("#auth-submit");
-  const mode = button?.dataset.mode || "login";
-
-  if (!email || !password) {
-    setAuthMessage("Preencha o e-mail e a senha.");
-    return;
-  }
-
-  if (password.length < 6) {
-    setAuthMessage("A senha precisa ter pelo menos 6 caracteres.");
-    return;
-  }
-
-  if (!supabase) {
-    setAuthMessage(
-      "Não foi possível conectar ao Supabase. " +
-      "Verifique sua conexão e recarregue a página."
-    );
-
-    console.error("Tentativa de autenticação sem Supabase.");
-    return;
-  }
-
-  try {
-    if (button) {
-      button.disabled = true;
-      button.textContent = "CONECTANDO...";
-    }
-
-    setAuthMessage("Conectando à RED CORPORATION...");
-
-    let result;
-
-    if (mode === "signup") {
-      result = await supabase.auth.signUp({
-        email,
-        password
-      });
-    } else {
-      result = await supabase.auth.signInWithPassword({
-        email,
-        password
-      });
-    }
-
-    if (result.error) {
-      console.error("Erro Supabase:", result.error);
-      setAuthMessage("Erro: " + result.error.message);
-      return;
-    }
-
-    if (mode === "signup" && !result.data.session) {
-      setAuthMessage(
-        "Cadastro realizado! Verifique seu e-mail para confirmar a conta."
-      );
-      return;
-    }
-
-    if (!result.data.user) {
-      setAuthMessage("Não foi possível identificar sua conta.");
-      return;
-    }
-
-    state.user = result.data.user;
-    state.cloud = true;
-
-    await loadCloud();
-    showApp();
-
-    toast(
-      mode === "signup"
-        ? "Conta criada com sucesso!"
-        : "Login realizado com sucesso!"
-    );
-
-  } catch (error) {
-    console.error("Erro na autenticação:", error);
-
-    setAuthMessage(
-      "Falha na conexão: " +
-      (error.message || "erro desconhecido")
-    );
-
-  } finally {
-    if (button) {
-      button.disabled = false;
-      button.textContent =
-        button.dataset.mode === "signup"
-          ? "CRIAR CONTA"
-          : "ENTRAR NO SISTEMA";
-    }
-  }
-}
-
-/* =========================================================
-   SAIR DA CONTA
-========================================================= */
-
-async function logout() {
-  try {
-    if (supabase) {
-      await supabase.auth.signOut();
-    }
-  } catch (error) {
-    console.error("Erro ao encerrar sessão:", error);
-  }
-
-  state.user = null;
-  state.cloud = false;
-
-  state.data = Object.fromEntries(
-    Object.keys(TYPES).map(type => [type, []])
-  );
-
-  showAuth();
-  setAuthMessage("Sessão encerrada.");
-}
-
-/* =========================================================
-   BANCO DE DADOS NA NUVEM
-========================================================= */
+// =========================================================
+// 5. BANCO DE DADOS E SINCRONIZAÇÃO
+// =========================================================
 
 async function loadCloud() {
-  if (!supabase || !state.user) return;
+  if (!state.user || !supabaseClient) return;
 
-  const { data, error } = await supabase
+  const { data, error } = await supabaseClient
     .from("user_records")
     .select("*")
-    .order("updated_at", { ascending: false });
+    .eq("user_id", state.user.id);
 
   if (error) {
     console.error("Erro ao carregar registros:", error);
-    toast("Erro ao carregar dados: " + error.message);
-    throw error;
+    toast("Não foi possível carregar os registros.");
+    return;
   }
 
-  state.data = Object.fromEntries(
-    Object.keys(TYPES).map(type => [type, []])
-  );
+  Object.keys(state.records).forEach(type => {
+    state.records[type] = [];
+  });
 
   (data || []).forEach(row => {
-    if (state.data[row.record_type]) {
-      state.data[row.record_type].push({
+    if (state.records[row.record_type]) {
+      state.records[row.record_type].push({
         id: row.id,
-        ...row.payload,
-        updated_at: row.updated_at
+        ...row.payload
       });
     }
   });
+
+  renderAll();
 }
 
-async function persist(record, type, mode) {
-  if (state.cloud && supabase && state.user) {
-    let result;
+async function persist(type, record) {
+  if (!state.user || !supabaseClient) {
+    throw new Error("Usuário não autenticado.");
+  }
 
-    if (mode === "delete") {
-      result = await supabase
-        .from("user_records")
-        .delete()
-        .eq("id", record.id);
+  const { error } = await supabaseClient
+    .from("user_records")
+    .upsert({
+      id: record.id,
+      user_id: state.user.id,
+      record_type: type,
+      payload: record,
+      updated_at: new Date().toISOString()
+    });
 
-    } else {
-      const payload = { ...record };
-
-      delete payload.id;
-      delete payload.updated_at;
-
-      if (mode === "update") {
-        result = await supabase
-          .from("user_records")
-          .update({
-            payload,
-            updated_at: new Date().toISOString()
-          })
-          .eq("id", record.id);
-
-      } else {
-        result = await supabase
-          .from("user_records")
-          .insert({
-            user_id: state.user.id,
-            record_type: type,
-            payload
-          });
-      }
-    }
-
-    if (result.error) {
-      throw result.error;
-    }
-
-    await loadCloud();
-
-  } else {
-    localWrite();
+  if (error) {
+    console.error("Erro ao salvar:", error);
+    throw error;
   }
 }
 
-/* =========================================================
-   DASHBOARD
-========================================================= */
+async function deleteCloud(type, id) {
+  if (!state.user || !supabaseClient) {
+    throw new Error("Usuário não autenticado.");
+  }
 
-function renderDashboard() {
-  const counters = {
-    "#stat-characters": "characters",
-    "#stat-campaigns": "campaigns",
-    "#stat-weapons": "weapons",
-    "#stat-cyberware": "cyberware"
-  };
+  const { error } = await supabaseClient
+    .from("user_records")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", state.user.id)
+    .eq("record_type", type);
 
-  Object.entries(counters).forEach(([selector, type]) => {
-    const element = $(selector);
-    if (element) {
-      element.textContent = state.data[type].length;
-    }
+  if (error) throw error;
+}
+
+// =========================================================
+// 6. NAVEGAÇÃO
+// =========================================================
+
+const PAGE_NAMES = {
+  dashboard: "Central de operações",
+  characters: "Personagens",
+  campaigns: "Campanhas",
+  library: "Biblioteca",
+  weapons: "Arsenal",
+  cyberware: "Cyberware",
+  vehicles: "Veículos",
+  dice: "Dados & Testes"
+};
+
+function navigate(page) {
+  if (!PAGE_NAMES[page]) return;
+
+  state.currentPage = page;
+
+  $$(".nav-item[data-page]").forEach(item => {
+    item.classList.toggle(
+      "active",
+      item.dataset.page === page
+    );
   });
 
-  const recent = Object.entries(state.data)
-    .flatMap(([type, rows]) =>
-      rows.map(record => ({ ...record, _type: type }))
-    )
-    .sort((a, b) =>
-      (b.updated_at || "").localeCompare(a.updated_at || "")
-    )
-    .slice(0, 5);
-
-  const recentList = $("#recent-list");
-  if (!recentList) return;
-
-  recentList.innerHTML = recent.length
-    ? recent.map(record => `
-        <div class="recent-row">
-          <b>${escapeHtml(record.name)}</b>
-          <span>${escapeHtml(TYPES[record._type].label)}</span>
-        </div>
-      `).join("")
-    : '<p class="empty">Nenhuma atividade registrada ainda.</p>';
-}
-
-/* =========================================================
-   LISTAGEM DE REGISTROS
-========================================================= */
-
-function renderList(type) {
-  const list = $("#list-" + type);
-  if (!list) return;
-
-  const query = ($("#search-" + type)?.value || "").toLowerCase();
-
-  let filter = "";
-
-  if (type === "weapons") {
-    filter = $("#filter-weapons")?.value || "";
-  }
-
-  if (type === "cyberware") {
-    filter = $("#filter-cyberware")?.value || "";
-  }
-
-  const rows = state.data[type].filter(record => {
-    const content = `
-      ${record.name || ""}
-      ${record.description || ""}
-      ${record.content || ""}
-      ${record.summary || ""}
-      ${record.category || ""}
-    `.toLowerCase();
-
-    return content.includes(query) &&
-      (!filter || record.category === filter);
+  $$(".page").forEach(section => {
+    section.classList.remove("active");
   });
 
-  const count = $("#count-" + type);
+  $(`#page-${page}`)?.classList.add("active");
 
-  if (count) {
-    count.textContent = `${rows.length} registros`;
-  }
+  $("#page-title").textContent = PAGE_NAMES[page];
 
-  list.innerHTML = rows.length
-    ? rows.map(record => `
-        <article class="record-card">
-          <div class="record-meta">
-            ${escapeHtml(
-              record.category ||
-              record.role ||
-              record.status ||
-              TYPES[type].label
-            )}
-            ${record.system
-              ? " // " + escapeHtml(record.system)
-              : ""}
-          </div>
+  $("#breadcrumb").textContent =
+    `NIGHT CITY / ${PAGE_NAMES[page].toUpperCase()}`;
 
-          <h4>${escapeHtml(record.name)}</h4>
-
-          <p>${escapeHtml(
-            record.description ||
-            record.content ||
-            record.summary ||
-            record.effects ||
-            record.notes ||
-            record.handle ||
-            "Registro cadastrado."
-          )}</p>
-
-          <div class="record-actions">
-            <button
-              class="btn outline"
-              data-edit="${type}:${record.id}"
-              type="button"
-            >EDITAR</button>
-
-            <button
-              class="btn outline"
-              data-delete="${type}:${record.id}"
-              type="button"
-            >EXCLUIR</button>
-          </div>
-        </article>
-      `).join("")
-    : `
-      <div class="panel empty">
-        Nenhum registro encontrado.
-        Use o botão acima para adicionar.
-      </div>
-    `;
+  renderAll();
 }
+
+// =========================================================
+// 7. RENDERIZAÇÃO DO SISTEMA
+// =========================================================
 
 function renderAll() {
-  Object.keys(TYPES).forEach(renderList);
   renderDashboard();
+
+  Object.keys(TYPES).forEach(type => {
+    renderList(type);
+  });
 }
 
-/* =========================================================
-   FORMULÁRIOS DE REGISTRO
-========================================================= */
+function renderDashboard() {
+  const counts = {
+    characters: state.records.characters.length,
+    campaigns: state.records.campaigns.length,
+    weapons: state.records.weapons.length,
+    cyberware: state.records.cyberware.length
+  };
+
+  $("#stat-characters").textContent = counts.characters;
+  $("#stat-campaigns").textContent = counts.campaigns;
+  $("#stat-weapons").textContent = counts.weapons;
+  $("#stat-cyberware").textContent = counts.cyberware;
+
+  const recent = [];
+
+  Object.entries(state.records).forEach(([type, records]) => {
+    records.forEach(record => {
+      recent.push({
+        ...record,
+        type,
+        title: TYPES[type].title
+      });
+    });
+  });
+
+  const container = $("#recent-list");
+
+  if (!container) return;
+
+  if (!recent.length) {
+    container.innerHTML =
+      '<p class="empty">Nenhuma atividade registrada ainda.</p>';
+    return;
+  }
+
+  container.innerHTML = recent
+    .slice(-6)
+    .reverse()
+    .map(record => `
+      <div class="recent-item">
+        <strong>${escapeHtml(record.name)}</strong>
+        <span>${escapeHtml(record.title)}</span>
+      </div>
+    `)
+    .join("");
+}
+
+function renderList(type) {
+  const container = $(`#list-${type}`);
+
+  if (!container) return;
+
+  const search = $(`#search-${type}`)
+    ?.value.toLowerCase() || "";
+
+  const filter = $(`#filter-${type}`)
+    ?.value || "";
+
+  let records = state.records[type] || [];
+
+  records = records.filter(record => {
+    const text = JSON.stringify(record).toLowerCase();
+
+    const matchesSearch = text.includes(search);
+
+    const matchesFilter =
+      !filter ||
+      record.category === filter;
+
+    return matchesSearch && matchesFilter;
+  });
+
+  const count = $(`#count-${type}`);
+
+  if (count) {
+    count.textContent = `${records.length} registros`;
+  }
+
+  if (!records.length) {
+    container.innerHTML =
+      '<p class="empty">Nenhum registro encontrado.</p>';
+    return;
+  }
+
+  container.innerHTML = records.map(record => `
+    <article class="record-card">
+      <div class="record-card-head">
+        <span class="eyebrow">${escapeHtml(TYPES[type].title)}</span>
+        <span class="record-category">
+          ${escapeHtml(record.category || record.role || "")}
+        </span>
+      </div>
+
+      <h3>${escapeHtml(record.name || "Sem nome")}</h3>
+
+      <p>${escapeHtml(
+        record.description ||
+        record.content ||
+        record.notes ||
+        "Nenhuma descrição disponível."
+      )}</p>
+
+      <div class="record-actions">
+        <button class="btn outline"
+          data-edit="${record.id}"
+          data-type="${type}">
+          EDITAR
+        </button>
+
+        <button class="btn outline"
+          data-delete="${record.id}"
+          data-type="${type}">
+          EXCLUIR
+        </button>
+      </div>
+    </article>
+  `).join("");
+}
+
+// =========================================================
+// 8. FORMULÁRIOS DE CADASTRO
+// =========================================================
 
 function fieldMarkup(field, value = "") {
-  const [key, label, type, required, options] = field;
+  const [name, label, type, required, options] = field;
 
-  let input = "";
+  const requiredAttr = required ? "required" : "";
 
   if (type === "textarea") {
-    input = `
-      <textarea
-        name="${key}"
-        placeholder="${escapeHtml(label)}"
-      >${escapeHtml(value || "")}</textarea>
+    return `
+      <label>
+        ${escapeHtml(label)}
+        <textarea
+          name="${name}"
+          ${requiredAttr}
+          rows="4"
+        >${escapeHtml(value)}</textarea>
+      </label>
     `;
+  }
 
-  } else if (type === "select") {
-    input = `
-      <select name="${key}">
-        ${(options || []).map(option => `
-          <option
-            value="${escapeHtml(option)}"
-            ${value === option ? "selected" : ""}
-          >${escapeHtml(option)}</option>
-        `).join("")}
-      </select>
-    `;
-
-  } else {
-    input = `
-      <input
-        name="${key}"
-        type="${type || "text"}"
-        value="${escapeHtml(value || "")}"
-        placeholder="${escapeHtml(label)}"
-        ${required ? "required" : ""}
-      >
+  if (type === "select") {
+    return `
+      <label>
+        ${escapeHtml(label)}
+        <select name="${name}" ${requiredAttr}>
+          <option value="">Selecione...</option>
+          ${(options || []).map(option => `
+            <option
+              value="${escapeHtml(option)}"
+              ${value === option ? "selected" : ""}
+            >${escapeHtml(option)}</option>
+          `).join("")}
+        </select>
+      </label>
     `;
   }
 
   return `
-    <label class="${type === "textarea" ? "wide" : ""}">
+    <label>
       ${escapeHtml(label)}
-      ${input}
+      <input
+        type="${type}"
+        name="${name}"
+        value="${escapeHtml(value)}"
+        ${requiredAttr}
+      >
     </label>
   `;
 }
 
 function openEditor(type, id = null) {
-  const schema = TYPES[type];
+  if (!TYPES[type]) return;
 
-  if (!schema) return;
+  state.editingType = type;
+  state.editingId = id;
 
-  const old = id
-    ? state.data[type].find(record => record.id === id)
-    : {};
+  const existing = id
+    ? state.records[type].find(record => record.id === id)
+    : null;
 
-  if (id && !old) {
-    toast("Registro não encontrado.");
-    return;
-  }
-
-  state.editing = { type, id };
-
-  $("#dialog-title").textContent = id
-    ? "Editar registro"
-    : `Novo ${schema.label.toLowerCase()}`;
+  $("#dialog-title").textContent =
+    existing ? `Editar ${TYPES[type].title}` : `Novo ${TYPES[type].title}`;
 
   $("#dialog-eyebrow").textContent =
-    `DATABASE ENTRY // ${type.toUpperCase()}`;
-
-  $("#dialog-fields").innerHTML =
-    schema.fields.map(field =>
-      fieldMarkup(field, old?.[field[0]])
-    ).join("");
+    `DATABASE / ${TYPES[type].plural.toUpperCase()}`;
 
   $("#dialog-error").textContent = "";
 
-  $("#record-dialog").showModal();
+  $("#dialog-fields").innerHTML =
+    TYPES[type].fields.map(field => {
+      const value = existing?.[field[0]] || "";
+      return fieldMarkup(field, value);
+    }).join("");
+
+  const dialog = $("#record-dialog");
+
+  if (!dialog.open) {
+    dialog.showModal();
+  }
+}
+
+function closeEditor() {
+  const dialog = $("#record-dialog");
+
+  if (dialog.open) {
+    dialog.close();
+  }
+
+  state.editingId = null;
+  state.editingType = null;
 }
 
 async function saveEditor(event) {
   event.preventDefault();
 
-  if (!state.editing) return;
+  const type = state.editingType;
 
-  const { type, id } = state.editing;
+  if (!type || !TYPES[type]) return;
 
-  const form = new FormData($("#record-form"));
-  const record = Object.fromEntries(form.entries());
+  const form = event.currentTarget;
 
-  record.name = record.name?.trim();
+  const formData = new FormData(form);
 
-  if (!record.name) {
-    $("#dialog-error").textContent = "O nome é obrigatório.";
-    return;
-  }
+  const record = {
+    id: state.editingId || generateId(),
+    created_at: new Date().toISOString()
+  };
+
+  TYPES[type].fields.forEach(field => {
+    record[field[0]] = formData.get(field[0]) || "";
+  });
+
+  const existingIndex = state.records[type].findIndex(
+    item => item.id === record.id
+  );
 
   try {
-    if (id) {
-      const index = state.data[type].findIndex(
-        item => item.id === id
-      );
+    await persist(type, record);
 
-      record.id = id;
-      record.updated_at = new Date().toISOString();
-
-      state.data[type][index] = record;
-
-      await persist(record, type, "update");
-
+    if (existingIndex >= 0) {
+      state.records[type][existingIndex] = record;
     } else {
-      record.id = createId();
-      record.updated_at = new Date().toISOString();
-
-      state.data[type].unshift(record);
-
-      await persist(record, type, "insert");
+      state.records[type].push(record);
     }
 
-    $("#record-dialog").close();
+    closeEditor();
 
     renderAll();
-    toast("Registro salvo com sucesso!");
+
+    toast("Registro salvo com sucesso.");
 
   } catch (error) {
-    console.error("Erro ao salvar registro:", error);
+    console.error(error);
 
     $("#dialog-error").textContent =
       error.message || "Erro ao salvar registro.";
   }
 }
 
-/* =========================================================
-   EXCLUIR REGISTROS
-========================================================= */
+// =========================================================
+// 9. EXCLUSÃO DE REGISTROS
+// =========================================================
 
 async function deleteRecord(type, id) {
-  if (!confirm("Excluir este registro permanentemente?")) {
-    return;
-  }
+  if (!TYPES[type]) return;
 
-  const old = state.data[type].find(
-    record => record.id === id
+  const record = state.records[type].find(
+    item => item.id === id
   );
 
-  if (!old) return;
+  if (!record) return;
 
-  const previous = [...state.data[type]];
-
-  state.data[type] = state.data[type].filter(
-    record => record.id !== id
+  const confirmed = confirm(
+    `Deseja realmente excluir "${record.name}"?`
   );
+
+  if (!confirmed) return;
 
   try {
-    await persist(old, type, "delete");
+    await deleteCloud(type, id);
+
+    state.records[type] = state.records[type].filter(
+      item => item.id !== id
+    );
+
     renderAll();
+
     toast("Registro excluído.");
 
   } catch (error) {
-    state.data[type] = previous;
-
-    console.error("Erro ao excluir:", error);
-    renderAll();
-
-    toast("Falha ao excluir: " + error.message);
+    console.error(error);
+    toast("Não foi possível excluir o registro.");
   }
 }
 
-/* =========================================================
-   NAVEGAÇÃO
-========================================================= */
-
-function navigate(page) {
-  $$(".nav-item[data-page]").forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.page === page
-    );
-  });
-
-  $$(".page").forEach(section => {
-    section.classList.toggle(
-      "active",
-      section.id === "page-" + page
-    );
-  });
-
-  const names = {
-    dashboard: "Central de operações",
-    characters: "Personagens",
-    campaigns: "Campanhas",
-    library: "Biblioteca",
-    arsenal: "Arsenal",
-    cyberware: "Cyberware",
-    vehicles: "Veículos",
-    dice: "Dados & Testes"
-  };
-
-  if ($("#page-title")) {
-    $("#page-title").textContent = names[page] || "Central";
-  }
-
-  if ($("#breadcrumb")) {
-    $("#breadcrumb").textContent =
-      "NIGHT CITY / " + (page || "CENTRAL").toUpperCase();
-  }
-}
-
-/* =========================================================
-   DADOS E TESTES
-========================================================= */
-
-function roll(quantity, sides) {
-  return Array.from(
-    { length: quantity },
-    () => Math.floor(Math.random() * sides) + 1
-  );
-}
+// =========================================================
+// 10. SISTEMA DE DADOS
+// =========================================================
 
 function rollDice() {
-  const quantity = Number($("#dice-qty")?.value || 1);
-  const sides = Number($("#dice-type")?.value || 10);
+  const quantity = Number($("#dice-qty").value);
+  const sides = Number($("#dice-type").value);
 
-  const results = roll(quantity, sides);
+  const results = [];
 
-  $("#dice-result").innerHTML =
-    results.map(number => `<span>${number}</span>`).join("") +
-    `<b>= ${results.reduce((a, b) => a + b, 0)}</b>`;
+  for (let i = 0; i < quantity; i++) {
+    results.push(Math.floor(Math.random() * sides) + 1);
+  }
+
+  const total = results.reduce((sum, value) => sum + value, 0);
+
+  $("#dice-result").innerHTML = `
+    <strong>${total}</strong>
+    <small>Resultados: ${results.join(" + ")}</small>
+  `;
 }
 
 function runTest() {
-  const result = roll(1, 10)[0];
+  const bonus = Number($("#test-bonus").value) || 0;
+  const difficulty = Number($("#test-dt").value) || 0;
+  const modifier = Number($("#test-mod").value) || 0;
 
-  const bonus = Number($("#test-bonus")?.value || 0);
-  const modifier = Number($("#test-mod")?.value || 0);
-  const difficulty = Number($("#test-dt")?.value || 0);
+  const roll = Math.floor(Math.random() * 10) + 1;
 
-  const total = result + bonus + modifier;
+  const total = roll + bonus + modifier;
 
-  $("#test-result").textContent =
-    `D10 ${result} + bônus ${bonus} + modificador ${modifier} ` +
-    `= ${total} // ${total >= difficulty ? "SUCESSO" : "FALHA"} ` +
-    `(DT ${difficulty})`;
+  const success = total >= difficulty;
+
+  $("#test-result").innerHTML = `
+    <strong>${total}</strong>
+    <small>
+      D10: ${roll} | Bônus: ${bonus} | Modificador: ${modifier}
+    </small>
+    <strong>${success ? "SUCESSO" : "FALHA"}</strong>
+  `;
 }
 
-/* =========================================================
-   EVENTOS DA INTERFACE
-========================================================= */
+// =========================================================
+// 11. EVENTOS DA INTERFACE
+// =========================================================
 
 function setup() {
-  console.log("RED CORPORATION: configurando interface.");
+  // Login e cadastro
 
-  const authForm = $("#auth-form");
+  $("#auth-form")?.addEventListener("submit", authSubmit);
 
-  if (authForm) {
-    authForm.addEventListener("submit", authSubmit);
-  } else {
-    console.error("Formulário de autenticação não encontrado.");
-  }
+  $("#auth-toggle")?.addEventListener("click", toggleAuthMode);
 
-  $("#auth-toggle")?.addEventListener(
-    "click",
-    toggleAuthMode
-  );
+  $("#logout-btn")?.addEventListener("click", logout);
 
-  $("#logout-btn")?.addEventListener(
-    "click",
-    logout
-  );
+  // Navegação
 
-  $("#main-nav")?.addEventListener("click", event => {
-    const button = event.target.closest("[data-page]");
-
-    if (button) {
+  $$(".nav-item[data-page]").forEach(button => {
+    button.addEventListener("click", () => {
       navigate(button.dataset.page);
-    }
+    });
   });
 
   $$("[data-goto]").forEach(button => {
@@ -916,6 +799,8 @@ function setup() {
     });
   });
 
+  // Criar registros
+
   $$("[data-create]").forEach(button => {
     button.addEventListener("click", () => {
       openEditor(button.dataset.create);
@@ -923,124 +808,94 @@ function setup() {
   });
 
   $("#quick-add")?.addEventListener("click", () => {
-    openEditor("characters");
-  });
-
-  $("#dialog-close")?.addEventListener("click", () => {
-    $("#record-dialog").close();
-  });
-
-  $("#dialog-cancel")?.addEventListener("click", () => {
-    $("#record-dialog").close();
-  });
-
-  $("#record-form")?.addEventListener(
-    "submit",
-    saveEditor
-  );
-
-  document.body.addEventListener("click", event => {
-    const edit = event.target.closest("[data-edit]");
-    const remove = event.target.closest("[data-delete]");
-
-    if (edit) {
-      const [type, id] = edit.dataset.edit.split(":");
-      openEditor(type, id);
-    }
-
-    if (remove) {
-      const [type, id] = remove.dataset.delete.split(":");
-      deleteRecord(type, id);
+    if (TYPES[state.currentPage]) {
+      openEditor(state.currentPage);
+    } else {
+      openEditor("characters");
     }
   });
+
+  // Formulário de registros
+
+  $("#record-form")?.addEventListener("submit", saveEditor);
+
+  $("#dialog-close")?.addEventListener("click", closeEditor);
+
+  $("#dialog-cancel")?.addEventListener("click", closeEditor);
+
+  // Editar e excluir
+
+  document.addEventListener("click", event => {
+    const editButton = event.target.closest("[data-edit]");
+
+    if (editButton) {
+      openEditor(
+        editButton.dataset.type,
+        editButton.dataset.edit
+      );
+      return;
+    }
+
+    const deleteButton = event.target.closest("[data-delete]");
+
+    if (deleteButton) {
+      deleteRecord(
+        deleteButton.dataset.type,
+        deleteButton.dataset.delete
+      );
+    }
+  });
+
+  // Pesquisa
 
   Object.keys(TYPES).forEach(type => {
-    $("#search-" + type)?.addEventListener(
-      "input",
-      () => renderList(type)
-    );
+    $(`#search-${type}`)?.addEventListener("input", () => {
+      renderList(type);
+    });
+
+    $(`#filter-${type}`)?.addEventListener("change", () => {
+      renderList(type);
+    });
   });
 
-  $("#filter-weapons")?.addEventListener(
-    "change",
-    () => renderList("weapons")
-  );
-
-  $("#filter-cyberware")?.addEventListener(
-    "change",
-    () => renderList("cyberware")
-  );
+  // Dados
 
   $("#roll-btn")?.addEventListener("click", rollDice);
 
   $("#test-btn")?.addEventListener("click", runTest);
 }
 
-/* =========================================================
-   INICIALIZAÇÃO DO SISTEMA
-========================================================= */
+// =========================================================
+// 12. INICIALIZAÇÃO
+// =========================================================
 
 async function boot() {
-  console.log("RED CORPORATION 2.0 iniciando...");
-
-  // Configura os botões mesmo se a nuvem falhar.
-  setup();
-
-  const connected = initializeSupabase();
-
-  if (!connected) {
-    if ($("#connection-status")) {
-      $("#connection-status").textContent =
-        "SUPABASE INDISPONÍVEL";
-    }
-
-    setAuthMessage(
-      "Sistema iniciado, mas a conexão com o Supabase falhou. " +
-      "Confira sua internet e tente atualizar a página."
-    );
-
-    console.error(
-      "A interface foi iniciada sem conexão com o Supabase."
-    );
-
-    return;
-  }
-
   try {
-    const { data, error } = await supabase.auth.getSession();
+    setup();
+
+    initializeSupabase();
+
+    setAuthMessage("Conectando ao banco de dados...");
+
+    const { data, error } =
+      await supabaseClient.auth.getSession();
 
     if (error) throw error;
 
     if (data.session) {
       state.user = data.session.user;
-      state.cloud = true;
 
-      await loadCloud();
-      showApp();
-
+      await afterLogin();
     } else {
       showAuth();
-
-      if ($("#connection-status")) {
-        $("#connection-status").textContent =
-          "SUPABASE DISPONÍVEL";
-      }
-
-      setAuthMessage("Acesso protegido. Entre ou crie sua conta.");
+      setAuthMessage("Acesse sua conta ou crie um cadastro.");
     }
 
-    supabase.auth.onAuthStateChange(
+    supabaseClient.auth.onAuthStateChange(
       async (event, session) => {
         if (session && !state.user) {
           state.user = session.user;
-          state.cloud = true;
-
-          try {
-            await loadCloud();
-            showApp();
-          } catch (error) {
-            console.error("Erro ao carregar sessão:", error);
-          }
+          await afterLogin();
         }
 
         if (!session && state.user) {
@@ -1051,30 +906,31 @@ async function boot() {
       }
     );
 
-    console.log("RED CORPORATION iniciada com sucesso.");
-
   } catch (error) {
-    console.error("Erro ao iniciar o sistema:", error);
+    console.error("Erro ao iniciar RED CORPORATION:", error);
+
+    showAuth();
 
     setAuthMessage(
-      "Erro ao iniciar: " + (error.message || "erro desconhecido")
+      "Erro ao iniciar: " + error.message
     );
-
-    if ($("#connection-status")) {
-      $("#connection-status").textContent =
-        "ERRO DE CONEXÃO";
-    }
   }
 }
 
-// Captura erros que antes poderiam ficar invisíveis.
+// =========================================================
+// 13. CAPTURA DE ERROS
+// =========================================================
+
 window.addEventListener("error", event => {
-  console.error("Erro JavaScript:", event.message);
+  console.error("Erro no sistema:", event.error);
 });
 
 window.addEventListener("unhandledrejection", event => {
-  console.error("Erro de execução:", event.reason);
+  console.error("Erro assíncrono:", event.reason);
 });
 
-// Inicia a aplicação.
+// =========================================================
+// INICIAR SISTEMA
+// =========================================================
+
 boot();
