@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090909">
+  <meta name="description" content="RED CORPORATION — Night City Database">
+  <title>RED CORPORATION // NIGHT CITY DATABASE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Rajdhani:wght@500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-panel">
+      <div class="brand-mark">RC</div>
+      <p class="eyebrow">NIGHT CITY DATABASE // 2077</p>
+      <h1>RED <span>CORPORATION</span></h1>
+      <p class="muted">Central de operações e gerenciamento de campanhas.</p>
+      <form id="auth-form">
+        <label>E-MAIL<input id="auth-email" type="email" autocomplete="email" required placeholder="nome@exemplo.com"></label>
+        <label>SENHA<input id="auth-password" type="password" autocomplete="current-password" required minlength="6" placeholder="Mínimo de 6 caracteres"></label>
+        <button class="btn primary full" id="auth-submit" type="submit">ENTRAR NO SISTEMA</button>
+      </form>
+      <button class="link-btn" id="auth-toggle" type="button">Não tem conta? Criar cadastro</button>
+      <p class="tiny muted" id="auth-message">Acesso protegido. Seus registros são privados.</p>
+      <p class="tiny muted">Configure o Supabase em <code>app.js</code> para ativar contas e nuvem.</p>
+    </div>
+  </div>
+
+  <div id="app" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="side-brand"><div class="brand-mark small">RC</div><div><b>RED CORPORATION</b><small>NIGHT CITY DATABASE</small></div></div>
+      <div class="system-status"><i></i><span id="connection-status">SISTEMA LOCAL</span></div>
+      <nav id="main-nav">
+        <button class="nav-item active" data-page="dashboard"><span>▦</span> Dashboard</button>
+        <button class="nav-item" data-page="characters"><span>◈</span> Personagens</button>
+        <button class="nav-item" data-page="campaigns"><span>⌘</span> Campanhas</button>
+        <button class="nav-item" data-page="library"><span>▤</span> Biblioteca</button>
+        <button class="nav-item" data-page="arsenal"><span>⌁</span> Arsenal</button>
+        <button class="nav-item" data-page="cyberware"><span>◉</span> Cyberware</button>
+        <button class="nav-item" data-page="vehicles"><span>▰</span> Veículos</button>
+        <button class="nav-item" data-page="dice"><span>⚄</span> Dados & Testes</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="user-box"><span class="user-dot"></span><div><b id="user-label">Operador</b><small id="user-email">Modo local</small></div></div>
+        <button id="logout-btn" class="nav-item logout"><span>↪</span> Encerrar sessão</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><p class="eyebrow" id="breadcrumb">NIGHT CITY / CENTRAL</p><h2 id="page-title">Central de operações</h2></div>
+        <div class="top-actions"><span class="date-chip" id="today-label"></span><button class="btn outline" id="quick-add">＋ NOVO REGISTRO</button></div>
+      </header>
+
+      <section class="page active" id="page-dashboard">
+        <div class="hero">
+          <div><p class="eyebrow red">REDE CORPORATIVA // CONECTADA</p><h1>Bem-vindo à<br><span>Night City.</span></h1><p class="muted">Gerencie seus agentes, operações e recursos em um único terminal.</p></div>
+          <div class="hero-stamp"><b>2077</b><small>NO FUTURE<br>WITHOUT YOU</small></div>
+        </div>
+        <div class="stats-grid">
+          <article class="stat-card"><small>PERSONAGENS</small><strong id="stat-characters">0</strong><span>Agentes registrados</span></article>
+          <article class="stat-card"><small>CAMPANHAS</small><strong id="stat-campaigns">0</strong><span>Operações cadastradas</span></article>
+          <article class="stat-card"><small>ITENS NO ARSENAL</small><strong id="stat-weapons">0</strong><span>Equipamentos catalogados</span></article>
+          <article class="stat-card"><small>CYBERWARE</small><strong id="stat-cyberware">0</strong><span>Implantes catalogados</span></article>
+        </div>
+        <div class="section-heading"><div><p class="eyebrow">ACESSO RÁPIDO</p><h3>Módulos operacionais</h3></div></div>
+        <div class="module-grid">
+          <button class="module-card" data-goto="characters"><b>◈</b><strong>Personagens</strong><small>Criar e gerenciar fichas</small></button>
+          <button class="module-card" data-goto="campaigns"><b>⌘</b><strong>Campanhas</strong><small>Organizar suas operações</small></button>
+          <button class="module-card" data-goto="arsenal"><b>⌁</b><strong>Arsenal</strong><small>Banco de armas e itens</small></button>
+          <button class="module-card" data-goto="cyberware"><b>◉</b><strong>Cyberware</strong><small>Implantes e humanidade</small></button>
+        </div>
+        <div class="section-heading"><div><p class="eyebrow">ÚLTIMAS ATIVIDADES</p><h3>Registros recentes</h3></div></div>
+        <div class="panel" id="recent-list"><p class="empty">Nenhuma atividade registrada ainda.</p></div>
+      </section>
+
+      <section class="page" id="page-characters">
+        <div class="section-heading"><div><p class="eyebrow">DATABASE / OPERADORES</p><h3>Personagens</h3></div><button class="btn primary" data-create="characters">＋ CRIAR PERSONAGEM</button></div>
+        <div class="toolbar"><input id="search-characters" placeholder="Pesquisar personagens..."><span class="count" id="count-characters">0 registros</span></div>
+        <div class="record-grid" id="list-characters"></div>
+      </section>
+      <section class="page" id="page-campaigns">
+        <div class="section-heading"><div><p class="eyebrow">DATABASE / OPERAÇÕES</p><h3>Campanhas</h3></div><button class="btn primary" data-create="campaigns">＋ NOVA CAMPANHA</button></div>
+        <div class="toolbar"><input id="search-campaigns" placeholder="Pesquisar campanhas..."><span class="count" id="count-campaigns">0 registros</span></div>
+        <div class="record-grid" id="list-campaigns"></div>
+      </section>
+      <section class="page" id="page-library">
+        <div class="section-heading"><div><p class="eyebrow">DATABASE / ARQUIVOS</p><h3>Biblioteca</h3></div><button class="btn primary" data-create="library">＋ NOVO DOCUMENTO</button></div>
+        <div class="toolbar"><input id="search-library" placeholder="Pesquisar documentos..."><span class="count" id="count-library">0 registros</span></div>
+        <div class="record-grid" id="list-library"></div>
+      </section>
+      <section class="page" id="page-arsenal">
+        <div class="section-heading"><div><p class="eyebrow">DATABASE / EQUIPAMENTOS</p><h3>Arsenal</h3></div><button class="btn primary" data-create="weapons">＋ ADICIONAR ITEM</button></div>
+        <div class="toolbar"><input id="search-weapons" placeholder="Pesquisar armas e equipamentos..."><select id="filter-weapons"><option value="">Todas as categorias</option><option>Arma de fogo</option><option>Corpo a corpo</option><option>Explosivo</option><option>Equipamento</option></select><span class="count" id="count-weapons">0 registros</span></div>
+        <div class="record-grid" id="list-weapons"></div>
+      </section>
+      <section class="page" id="page-cyberware">
+        <div class="section-heading"><div><p class="eyebrow">DATABASE / AUGMENTAÇÃO</p><h3>Cyberware</h3></div><button class="btn primary" data-create="cyberware">＋ ADICIONAR IMPLANTE</button></div>
+        <div class="toolbar"><input id="search-cyberware" placeholder="Pesquisar implantes..."><select id="filter-cyberware"><option value="">Todas as categorias</option><option>Neural</option><option>Óptico</option><option>Esquelético</option><option>Arma integrada</option><option>Outro</option></select><span class="count" id="count-cyberware">0 registros</span></div>
+        <div class="record-grid" id="list-cyberware"></div>
+      </section>
+      <section class="page" id="page-vehicles">
+        <div class="section-heading"><div><p class="eyebrow">DATABASE / TRANSPORTE</p><h3>Veículos</h3></div><button class="btn primary" data-create="vehicles">＋ CADASTRAR VEÍCULO</button></div>
+        <div class="toolbar"><input id="search-vehicles" placeholder="Pesquisar veículos..."><span class="count" id="count-vehicles">0 registros</span></div>
+        <div class="record-grid" id="list-vehicles"></div>
+      </section>
+      <section class="page" id="page-dice">
+        <div class="section-heading"><div><p class="eyebrow">TOOLS / RANDOMIZER</p><h3>Dados & Testes</h3></div></div>
+        <div class="dice-layout">
+          <div class="panel dice-panel"><p class="eyebrow">ROLAGEM LIVRE</p><label>Quantidade<select id="dice-qty"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>10</option></select></label><label>Tipo de dado<select id="dice-type"><option value="4">D4</option><option value="6">D6</option><option value="8">D8</option><option value="10" selected>D10</option><option value="12">D12</option><option value="20">D20</option><option value="100">D100</option></select></label><button class="btn primary full" id="roll-btn">ROLAR DADOS</button><div class="dice-result" id="dice-result">—</div></div>
+          <div class="panel dice-panel"><p class="eyebrow">TESTE DE PERÍCIA</p><label>Atributo + perícia<input type="number" id="test-bonus" value="10"></label><label>Dificuldade (DT)<input type="number" id="test-dt" value="15"></label><label>Modificador<input type="number" id="test-mod" value="0"></label><button class="btn primary full" id="test-btn">REALIZAR TESTE</button><div class="dice-result" id="test-result">—</div><p class="tiny muted">Ferramenta genérica de rolagem. Ajuste a fórmula conforme as regras da sua mesa.</p></div>
+        </div>
+      </section>
+      <footer>RED CORPORATION <span>///</span> NIGHT CITY DATABASE <span>///</span> BUILD 2.0</footer>
+    </main>
+  </div>
+
+  <dialog id="record-dialog" class="record-dialog">
+    <form id="record-form" method="dialog">
+      <div class="dialog-head"><div><p class="eyebrow" id="dialog-eyebrow">DATABASE ENTRY</p><h3 id="dialog-title">Novo registro</h3></div><button class="icon-btn" type="button" id="dialog-close">×</button></div>
+      <div id="dialog-fields" class="form-grid"></div>
+      <div class="dialog-actions"><button type="button" class="btn outline" id="dialog-cancel">CANCELAR</button><button type="submit" class="btn primary">SALVAR REGISTRO</button></div>
+      <p class="tiny muted" id="dialog-error"></p>
+    </form>
+  </dialog>
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
