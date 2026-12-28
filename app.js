@@ -1462,3 +1462,820 @@ async function boot() {
 }
 
 boot();
+/* =========================================================
+   EXPANSÃO INTEGRADA — ARSENAL AVANÇADO + HOMEBREW LAB
+========================================================= */
+
+(() => {
+  "use strict";
+
+  if (typeof TYPES === "undefined" || typeof state === "undefined" ||
+      typeof saveRecord !== "function" || typeof renderList !== "function") {
+    console.error("RED CORPORATION EXT: app.js principal não foi carregado.");
+    return;
+  }
+
+  const $ext = (selector, root = document) => root.querySelector(selector);
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[c]);
+
+  // =======================================================
+  // ARSENAL — CAMPOS AVANÇADOS
+  // =======================================================
+
+  TYPES.weapons.fields = [
+    ["section", "IDENTIFICAÇÃO"],
+    ["name", "Nome do item", "text", true],
+    ["category", "Categoria", "select", false, [
+      "Arma de fogo", "Corpo a corpo", "Explosivo", "Equipamento"
+    ]],
+    ["origin", "Classificação", "select", false, [
+      "Referência oficial", "Homebrew"
+    ]],
+    ["source", "Fonte / página / referência", "text"],
+
+    ["section", "DADOS DE COMBATE"],
+    ["damage", "Dano", "text"],
+    ["damage_type", "Tipo de dano", "select", false, [
+      "Letal", "Não letal", "Explosivo", "Outro"
+    ]],
+    ["range", "Alcance", "text"],
+    ["rate_of_fire", "Cadência / ataques", "text"],
+    ["magazine", "Capacidade do carregador", "text"],
+    ["ammo", "Munição / tipo", "text"],
+    ["concealability", "Ocultabilidade", "text"],
+    ["quality", "Qualidade", "text"],
+    ["special", "Propriedades especiais", "textarea"],
+
+    ["section", "AQUISIÇÃO"],
+    ["price", "Preço (eb)", "number"],
+    ["description", "Descrição / observações", "textarea"]
+  ];
+
+  // =======================================================
+  // CYBERWARE — CAMPOS AVANÇADOS
+  // =======================================================
+
+  TYPES.cyberware.fields = [
+    ["section", "IDENTIFICAÇÃO"],
+    ["name", "Nome do implante", "text", true],
+    ["category", "Categoria", "select", false, [
+      "Neural", "Óptico", "Esquelético", "Arma integrada",
+      "Membro", "Circulatório", "Outro"
+    ]],
+    ["origin", "Classificação", "select", false, [
+      "Referência oficial", "Homebrew"
+    ]],
+    ["source", "Fonte / página / referência", "text"],
+
+    ["section", "INSTALAÇÃO E EFEITOS"],
+    ["location", "Localização no corpo", "text"],
+    ["humanity_cost", "Custo de humanidade", "text"],
+    ["installation", "Instalação / espaço ocupado", "text"],
+    ["requirements", "Requisitos", "textarea"],
+    ["effects", "Efeitos e funcionalidades", "textarea"],
+
+    ["section", "AQUISIÇÃO"],
+    ["price", "Preço (eb)", "number"],
+    ["description", "Descrição / observações", "textarea"]
+  ];
+
+  // =======================================================
+  // VEÍCULOS — CAMPOS AVANÇADOS
+  // =======================================================
+
+  TYPES.vehicles.fields = [
+    ["section", "IDENTIFICAÇÃO"],
+    ["name", "Nome do veículo", "text", true],
+    ["category", "Tipo", "select", false, [
+      "Carro", "Moto", "Caminhão", "Aéreo", "Aquático", "Outro"
+    ]],
+    ["origin", "Classificação", "select", false, [
+      "Referência oficial", "Homebrew"
+    ]],
+    ["source", "Fonte / página / referência", "text"],
+
+    ["section", "DESEMPENHO"],
+    ["speed", "Velocidade", "text"],
+    ["handling", "Controle / manobrabilidade", "text"],
+    ["armor", "Blindagem", "text"],
+    ["occupants", "Ocupantes", "text"],
+    ["cargo", "Capacidade de carga", "text"],
+    ["upgrades", "Melhorias e modificações", "textarea"],
+
+    ["section", "AQUISIÇÃO"],
+    ["price", "Preço (eb)", "number"],
+    ["description", "Descrição / observações", "textarea"]
+  ];
+
+  // =======================================================
+  // HOMEBREW LAB — SISTEMA DE CRIAÇÃO PERSONALIZADA
+  // =======================================================
+
+  TYPES.homebrew = {
+    title: "Criação Homebrew",
+    fields: [
+      ["section", "IDENTIFICAÇÃO"],
+      ["name", "Nome do conteúdo", "text", true],
+      ["item_type", "Tipo de criação", "select", true, [
+        "Arma", "Cyberware", "Veículo", "Equipamento",
+        "Munição", "Regra / Mecânica", "Outro"
+      ]],
+      ["category", "Categoria / grupo", "text"],
+      ["origin", "Origem", "select", true, ["Homebrew"]],
+      ["author", "Autor / criador", "text"],
+      ["version", "Versão", "text"],
+
+      ["section", "ESTATÍSTICAS"],
+      ["damage", "Dano", "text"],
+      ["damage_type", "Tipo de dano", "text"],
+      ["range", "Alcance", "text"],
+      ["rate_of_fire", "Cadência / ataques", "text"],
+      ["magazine", "Carregador / capacidade", "text"],
+      ["ammo", "Munição", "text"],
+      ["location", "Localização / slot", "text"],
+      ["humanity_cost", "Custo de humanidade", "text"],
+      ["speed", "Velocidade", "text"],
+      ["armor", "Blindagem", "text"],
+      ["occupants", "Ocupantes", "text"],
+      ["cargo", "Carga", "text"],
+      ["price", "Preço (eb)", "number"],
+
+      ["section", "REGRAS E DESCRIÇÃO"],
+      ["requirements", "Requisitos", "textarea"],
+      ["effects", "Efeitos / mecânicas", "textarea"],
+      ["special", "Propriedades especiais", "textarea"],
+      ["description", "Descrição", "textarea"],
+      ["notes", "Notas de balanceamento", "textarea"]
+    ]
+  };
+
+  // =======================================================
+  // ESTILIZAÇÃO DA EXPANSÃO
+  // =======================================================
+
+  const style = document.createElement("style");
+  style.id = "rc-expansion-styles";
+
+  style.textContent = `
+    .rc-tag {
+      display:inline-block;
+      padding:4px 7px;
+      margin:0 5px 6px 0;
+      border:1px solid #7a343a;
+      color:#ff9298;
+      font:10px 'Share Tech Mono',monospace;
+      letter-spacing:.5px;
+    }
+
+    .rc-tag.homebrew {
+      border-color:#8c6b2d;
+      color:#f1c84b;
+    }
+
+    .rc-add {
+      margin-top:8px!important;
+      border:1px solid #754047!important;
+      background:#211517!important;
+      color:#fff!important;
+      padding:8px 10px!important;
+      font:700 10px Rajdhani,sans-serif!important;
+    }
+
+    .rc-add:hover {
+      border-color:#e52b35!important;
+    }
+
+    .rc-loadout {
+      display:grid;
+      gap:9px;
+    }
+
+    .rc-loadout-item {
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:12px;
+      padding:12px;
+      background:#111414;
+      border:1px solid #303737;
+      flex-wrap:wrap;
+    }
+
+    .rc-loadout-item strong,
+    .rc-loadout-item small {
+      display:block;
+    }
+
+    .rc-loadout-item small {
+      color:#9aa49f;
+      font-size:10px;
+      margin-top:4px;
+    }
+
+    .rc-loadout-actions {
+      display:flex;
+      gap:7px;
+      flex-wrap:wrap;
+    }
+
+    .rc-loadout-actions button,
+    .rc-import-actions button {
+      background:#211517;
+      border:1px solid #653035;
+      color:#fff;
+      padding:7px 10px;
+      font:700 10px Rajdhani;
+      cursor:pointer;
+    }
+
+    .rc-homebrew-tools {
+      display:flex;
+      gap:8px;
+      align-items:center;
+      flex-wrap:wrap;
+      margin:14px 0;
+    }
+
+    .rc-homebrew-tools input {
+      display:none;
+    }
+
+    .rc-homebrew-note {
+      padding:12px 15px;
+      background:#171512;
+      border:1px solid #5b4927;
+      color:#d9c58d;
+      font-size:11px;
+      line-height:1.6;
+      margin:12px 0;
+    }
+
+    @media(max-width:600px) {
+      .rc-loadout-item {
+        align-items:flex-start;
+      }
+
+      .rc-loadout-actions {
+        width:100%;
+      }
+    }
+  `;
+
+  document.head.appendChild(style);
+
+  // =======================================================
+  // CRIAÇÃO DA PÁGINA HOMEBREW
+  // =======================================================
+
+  const nav = $ext("#main-nav");
+  const main = $ext(".main");
+
+  if (nav && main && !$ext('[data-page="homebrew"]')) {
+    const navButton = document.createElement("button");
+
+    navButton.className = "nav-item";
+    navButton.dataset.page = "homebrew";
+    navButton.innerHTML = "<span>✦</span> Homebrew Lab";
+
+    nav.appendChild(navButton);
+
+    const page = document.createElement("section");
+
+    page.className = "page";
+    page.id = "page-homebrew";
+
+    page.innerHTML = `
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">WORKSHOP / CONTEÚDO PERSONALIZADO</p>
+          <h3>Homebrew Lab</h3>
+        </div>
+
+        <button class="btn primary" id="rc-create-homebrew" type="button">
+          ＋ NOVA CRIAÇÃO
+        </button>
+      </div>
+
+      <div class="rc-homebrew-note">
+        Conteúdo criado pela comunidade ou pela sua mesa.
+        Registros Homebrew ficam separados dos catálogos de referência.
+        Use os campos para documentar regras, requisitos e balanceamento.
+      </div>
+
+      <div class="toolbar">
+        <input
+          id="search-homebrew"
+          placeholder="Pesquisar criações por nome, tipo ou descrição..."
+        />
+
+        <span class="count" id="count-homebrew">0 registros</span>
+      </div>
+
+      <div class="rc-homebrew-tools rc-import-actions">
+        <button id="rc-export-homebrew" type="button">
+          EXPORTAR JSON
+        </button>
+
+        <button id="rc-import-homebrew" type="button">
+          IMPORTAR JSON
+        </button>
+
+        <input
+          id="rc-homebrew-file"
+          type="file"
+          accept="application/json,.json"
+        />
+      </div>
+
+      <div class="record-grid" id="list-homebrew"></div>
+    `;
+
+    const dashboard = $ext("#page-dashboard");
+
+    if (dashboard) {
+      dashboard.insertAdjacentElement("afterend", page);
+    }
+
+    navButton.addEventListener("click", () => {
+      navigate("homebrew");
+
+      if ($ext("#page-title")) {
+        $ext("#page-title").textContent = "Homebrew Lab";
+      }
+    });
+
+    $ext("#rc-create-homebrew").addEventListener("click", () => {
+      openRecordDialog("homebrew");
+    });
+
+    $ext("#search-homebrew").addEventListener("input", () => {
+      renderList("homebrew");
+    });
+
+    $ext("#rc-export-homebrew").addEventListener("click", exportHomebrew);
+
+    $ext("#rc-import-homebrew").addEventListener("click", () => {
+      $ext("#rc-homebrew-file").click();
+    });
+
+    $ext("#rc-homebrew-file").addEventListener("change", importHomebrew);
+  }
+
+  // =======================================================
+  // MARCAÇÃO DE ORIGEM E ADIÇÃO À FICHA
+  // =======================================================
+
+  const originalRenderList = renderList;
+
+  renderList = function(type) {
+    originalRenderList(type);
+
+    if (!["weapons", "cyberware", "vehicles", "homebrew"].includes(type)) {
+      return;
+    }
+
+    const container = $ext("#list-" + type);
+
+    if (!container) return;
+
+    const search = (
+      $ext("#search-" + type)?.value || ""
+    ).toLowerCase();
+
+    const filter = type === "homebrew"
+      ? ""
+      : ($ext("#filter-" + type)?.value || "");
+
+    const visible = getRecords(type).filter(record => {
+      const p = record.payload || {};
+
+      return JSON.stringify(p).toLowerCase().includes(search) &&
+        (!filter || p.category === filter);
+    });
+
+    const cards = container.querySelectorAll(".record-card");
+
+    cards.forEach((card, index) => {
+      const record = visible[index];
+
+      if (!record) return;
+
+      const p = record.payload || {};
+      const meta = card.querySelector(".record-meta");
+
+      if (meta) {
+        const isHomebrew =
+          type === "homebrew" || p.origin === "Homebrew";
+
+        meta.insertAdjacentHTML(
+          "beforeend",
+          isHomebrew
+            ? ' <span class="rc-tag homebrew">HOMEBREW</span>'
+            : ' <span class="rc-tag">REFERÊNCIA</span>'
+        );
+      }
+
+      const actions = card.querySelector(".record-actions");
+
+      if (actions && !actions.querySelector("[data-rc-add]")) {
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.className = "btn rc-add";
+        button.dataset.rcAdd = record.id;
+        button.textContent = "＋ ADICIONAR À FICHA";
+
+        actions.prepend(button);
+      }
+    });
+  };
+
+  // =======================================================
+  // INVENTÁRIO VINCULADO À FICHA DO PERSONAGEM
+  // =======================================================
+
+  let currentSheetId = null;
+
+  const originalRenderCharacterSheet = renderCharacterSheet;
+
+  renderCharacterSheet = function(record) {
+    currentSheetId = record.id;
+
+    originalRenderCharacterSheet(record);
+
+    const content = $ext("#sheet-content");
+
+    if (!content) return;
+
+    const loadout = Array.isArray(record.payload?.loadout)
+      ? record.payload.loadout
+      : [];
+
+    const rows = loadout.length
+      ? loadout.map((item, index) => `
+          <div class="rc-loadout-item">
+            <div>
+              <strong>${esc(item.name)}</strong>
+
+              <small>
+                ${esc(item.kindLabel)}
+                ·
+                ${esc(item.statusLabel)}
+                ${item.homebrew ? " · HOMEBREW" : ""}
+                ${
+                  item.price != null && item.price !== ""
+                    ? " · " + esc(item.price) + " eb"
+                    : ""
+                }
+              </small>
+            </div>
+
+            <div class="rc-loadout-actions">
+              <button
+                type="button"
+                data-rc-loadout-toggle="${index}"
+              >
+                ${
+                  item.status === "guardado"
+                    ? "EQUIPAR / INSTALAR"
+                    : "GUARDAR"
+                }
+              </button>
+
+              <button
+                type="button"
+                data-rc-loadout-remove="${index}"
+              >
+                REMOVER
+              </button>
+            </div>
+          </div>
+        `).join("")
+      : `
+          <p class="empty">
+            Nenhum item vinculado a esta ficha ainda.
+            Adicione armas, implantes ou veículos pelos respectivos catálogos.
+          </p>
+        `;
+
+    const section = document.createElement("section");
+
+    section.className = "sheet-section";
+    section.style.gridColumn = "1 / -1";
+
+    section.innerHTML = `
+      <h4>ARSENAL E EQUIPAMENTOS VINCULADOS</h4>
+      <div class="rc-loadout">${rows}</div>
+    `;
+
+    const heading = document.createElement("h4");
+
+    heading.className = "sheet-heading";
+    heading.textContent = "INVENTÁRIO E EQUIPAMENTO DIGITAL";
+
+    const details = content.querySelector(".sheet-details");
+
+    if (details) {
+      details.insertAdjacentElement("afterend", section);
+      section.insertAdjacentElement("beforebegin", heading);
+    } else {
+      content.append(heading, section);
+    }
+  };
+
+  // =======================================================
+  // AÇÕES DOS EQUIPAMENTOS
+  // =======================================================
+
+  document.addEventListener("click", async event => {
+    const addButton = event.target.closest("[data-rc-add]");
+
+    const toggleButton = event.target.closest(
+      "[data-rc-loadout-toggle]"
+    );
+
+    const removeButton = event.target.closest(
+      "[data-rc-loadout-remove]"
+    );
+
+    try {
+      if (addButton) {
+        await addToCharacter(addButton.dataset.rcAdd);
+
+      } else if (toggleButton || removeButton) {
+        const character = state.records.find(
+          r => r.id === currentSheetId &&
+          r.record_type === "characters"
+        );
+
+        if (!character) {
+          throw new Error(
+            "Não consegui identificar a ficha aberta. Feche e abra a ficha novamente."
+          );
+        }
+
+        const p = { ...character.payload };
+
+        p.loadout = Array.isArray(p.loadout)
+          ? [...p.loadout]
+          : [];
+
+        const button = toggleButton || removeButton;
+
+        const index = Number(
+          button.dataset.rcLoadoutToggle ??
+          button.dataset.rcLoadoutRemove
+        );
+
+        if (!p.loadout[index]) return;
+
+        if (removeButton) {
+          p.loadout.splice(index, 1);
+
+        } else {
+          const item = { ...p.loadout[index] };
+
+          item.status = item.status === "guardado"
+            ? item.activeStatus
+            : "guardado";
+
+          item.statusLabel = item.status === "guardado"
+            ? "Guardado"
+            : item.activeLabel;
+
+          p.loadout[index] = item;
+        }
+
+        await saveRecord("characters", p, character.id);
+
+        const updated = state.records.find(
+          r => r.id === character.id
+        );
+
+        if (updated) {
+          renderCharacterSheet(updated);
+        }
+
+        notify(
+          removeButton
+            ? "Item removido da ficha."
+            : "Estado do item atualizado."
+        );
+      }
+
+    } catch (error) {
+      alert("RED CORPORATION: " + error.message);
+    }
+  });
+
+  // =======================================================
+  // ADICIONAR ITEM A UM PERSONAGEM
+  // =======================================================
+
+  async function addToCharacter(sourceId) {
+    const source = state.records.find(
+      r => r.id === sourceId
+    );
+
+    if (!source) {
+      throw new Error("Item não encontrado no catálogo.");
+    }
+
+    const characters = getRecords("characters");
+
+    if (!characters.length) {
+      throw new Error(
+        "Crie um personagem antes de vincular equipamentos."
+      );
+    }
+
+    const list = characters.map((r, i) =>
+      `${i + 1}. ${r.payload?.name || "Personagem sem nome"}`
+    ).join("\n");
+
+    const answer = prompt(
+      "Adicionar item à ficha de qual personagem?\n\n" +
+      list +
+      "\n\nDigite o número:"
+    );
+
+    if (answer == null) return;
+
+    const selected = characters[Number(answer) - 1];
+
+    if (!selected) {
+      throw new Error("Número de personagem inválido.");
+    }
+
+    const p = { ...selected.payload };
+
+    p.loadout = Array.isArray(p.loadout)
+      ? [...p.loadout]
+      : [];
+
+    const item = source.payload || {};
+
+    const kind = source.record_type === "homebrew"
+      ? (item.item_type || "Outro")
+      : ({
+          weapons: "Arma",
+          cyberware: "Cyberware",
+          vehicles: "Veículo"
+        }[source.record_type] || "Equipamento");
+
+    const homebrew =
+      source.record_type === "homebrew" ||
+      item.origin === "Homebrew";
+
+    let status = "guardado";
+    let activeStatus = "equipado";
+    let statusLabel = "Guardado";
+    let activeLabel = "Equipado";
+
+    if (kind.toLowerCase().includes("cyberware")) {
+      activeStatus = "instalado";
+      activeLabel = "Instalado";
+    }
+
+    if (kind.toLowerCase().includes("veículo")) {
+      activeStatus = "em uso";
+      activeLabel = "Em uso";
+    }
+
+    p.loadout.push({
+      sourceId: source.id,
+      sourceType: source.record_type,
+      name: item.name || "Item sem nome",
+      kindLabel: kind,
+      homebrew,
+      status,
+      activeStatus,
+      statusLabel,
+      activeLabel,
+      price: item.price ?? null,
+      snapshot: { ...item }
+    });
+
+    await saveRecord("characters", p, selected.id);
+
+    notify(
+      `${item.name || "Item"} vinculado a ${p.name || "personagem"}.`
+    );
+  }
+
+  // =======================================================
+  // EXPORTAR HOMEBREW
+  // =======================================================
+
+  function exportHomebrew() {
+    const records = getRecords("homebrew").map(
+      r => r.payload || {}
+    );
+
+    const blob = new Blob(
+      [
+        JSON.stringify({
+          format: "RED-CORPORATION-HOMEBREW",
+          version: 1,
+          items: records
+        }, null, 2)
+      ],
+      { type: "application/json" }
+    );
+
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+
+    a.href = url;
+    a.download = "red-corporation-homebrew.json";
+    a.click();
+
+    URL.revokeObjectURL(url);
+
+    notify("Arquivo Homebrew exportado.");
+  }
+
+  // =======================================================
+  // IMPORTAR HOMEBREW
+  // =======================================================
+
+  async function importHomebrew(event) {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    try {
+      const parsed = JSON.parse(await file.text());
+
+      const items = Array.isArray(parsed)
+        ? parsed
+        : parsed.items;
+
+      if (!Array.isArray(items)) {
+        throw new Error(
+          "O JSON precisa conter uma lista 'items'."
+        );
+      }
+
+      let imported = 0;
+
+      for (const item of items) {
+        if (
+          !item ||
+          typeof item !== "object" ||
+          !String(item.name || "").trim()
+        ) {
+          continue;
+        }
+
+        await saveRecord("homebrew", {
+          ...item,
+          origin: "Homebrew"
+        });
+
+        imported++;
+      }
+
+      notify(`${imported} criação(ões) importada(s).`);
+
+    } catch (error) {
+      alert("Falha ao importar JSON: " + error.message);
+
+    } finally {
+      event.target.value = "";
+    }
+  }
+
+  // =======================================================
+  // NAVEGAÇÃO DO HOMEBREW
+  // =======================================================
+
+  const originalNavigate = navigate;
+
+  navigate = function(page) {
+    originalNavigate(page);
+
+    if (
+      page === "homebrew" &&
+      $ext("#page-title")
+    ) {
+      $ext("#page-title").textContent = "Homebrew Lab";
+    }
+  };
+
+  // =======================================================
+  // FINALIZAÇÃO
+  // =======================================================
+
+  if (state.records) {
+    renderAll();
+  }
+
+  console.info(
+    "RED CORPORATION EXT: Arsenal avançado e Homebrew Lab carregados."
+  );
+
+})();
